@@ -183,7 +183,7 @@ function ClienteArea() {
                         </div>
                     </div>
 
-                    <button className="btn btn-outline-light btn-sm" onClick={sair}>
+                    <button className="cliente-logout-btn" onClick={sair}>
                         <i className="bi bi-box-arrow-right me-1"></i>
                         Sair
                     </button>

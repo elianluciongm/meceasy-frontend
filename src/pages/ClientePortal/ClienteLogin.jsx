@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import clienteApi from "../../services/clienteApi";
 import logo from "../../assets/logo.png";
+import logo2 from "../../assets/logo2.png";
 
 function ClienteLogin() {
     const navigate = useNavigate();
@@ -27,7 +28,10 @@ function ClienteLogin() {
             });
 
             localStorage.setItem("clienteToken", response.data.token);
-            localStorage.setItem("clienteDados", JSON.stringify(response.data.cliente));
+            localStorage.setItem(
+                "clienteDados",
+                JSON.stringify(response.data.cliente)
+            );
 
             navigate("/cliente/area");
         } catch (error) {
@@ -42,40 +46,149 @@ function ClienteLogin() {
 
     return (
         <div className="cliente-login-page">
-            <div className="cliente-login-card">
-                <div className="text-center mb-4">
-                    <img src={logo} alt="MecEasy" className="cliente-login-logo" />
+            {/* elementos decorativos */}
+            <div className="cliente-login-shape cliente-login-shape-one"></div>
+            <div className="cliente-login-shape cliente-login-shape-two"></div>
 
-                    <h2>Área do Cliente</h2>
-                    <p>Acompanhe seus veículos e ordens de serviço.</p>
-                </div>
+            <div className="cliente-login-wrapper">
 
-                {erro && (
-                    <div className="alert alert-danger" role="alert">
-                        {erro}
-                    </div>
-                )}
-
-                <form onSubmit={handleSubmit}>
-                    <div className="mb-3">
-                        <label className="form-label">CPF/CNPJ</label>
-                        <input
-                            type="text"
-                            className="form-control"
-                            value={cpfCnpj}
-                            onChange={(e) => setCpfCnpj(e.target.value)}
-                            placeholder="Digite seu CPF ou CNPJ"
+                {/* LADO ESQUERDO */}
+                <div className="cliente-login-info">
+                    <div className="cliente-login-logo-box">
+                        <img
+                            src={logo}
+                            alt="MecEasy"
+                            className="cliente-login-logo"
                         />
                     </div>
 
-                    <button
-                        type="submit"
-                        className="btn btn-primary w-100"
-                        disabled={carregando}
-                    >
-                        {carregando ? "Acessando..." : "Acessar minha área"}
-                    </button>
-                </form>
+                    <span className="cliente-login-eyebrow">
+                        Portal do cliente
+                    </span>
+
+                    <h1>
+                        Acompanhe seu veículo de forma simples e transparente.
+                    </h1>
+
+                    <div className="cliente-login-features">
+                        <div className="cliente-login-feature">
+                            <div className="cliente-login-feature-icon">
+                                <i className="bi bi-car-front-fill"></i>
+                            </div>
+
+                            <div>
+                                <strong>Seus veículos</strong>
+                                <span>
+                                    Consulte os veículos vinculados ao seu cadastro.
+                                </span>
+                            </div>
+                        </div>
+
+                        <div className="cliente-login-feature">
+                            <div className="cliente-login-feature-icon">
+                                <i className="bi bi-clipboard-check-fill"></i>
+                            </div>
+
+                            <div>
+                                <strong>Ordens de serviço</strong>
+                                <span>
+                                    Acompanhe serviços e andamento da sua OS.
+                                </span>
+                            </div>
+                        </div>
+
+                        <div className="cliente-login-feature">
+                            <div className="cliente-login-feature-icon">
+                                <i className="bi bi-shield-check"></i>
+                            </div>
+
+                            <div>
+                                <strong>Vistoria e orçamento</strong>
+                                <span>
+                                    Visualize fotos e responda aos orçamentos.
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                {/* CARD LOGIN */}
+                <div className="cliente-login-card">
+                    <div className="cliente-login-card-header">
+                        <span className="cliente-login-badge">
+                            <i className="bi bi-person-check"></i>
+                            Acesso do cliente
+                        </span>
+
+                        <h2>Área do Cliente</h2>
+
+                        <p>
+                            Informe seu CPF ou CNPJ para acessar suas informações.
+                        </p>
+                    </div>
+
+                    {erro && (
+                        <div
+                            className="alert alert-danger cliente-login-alert"
+                            role="alert"
+                        >
+                            <i className="bi bi-exclamation-triangle-fill"></i>
+                            <span>{erro}</span>
+                        </div>
+                    )}
+
+                    <form onSubmit={handleSubmit}>
+                        <div className="cliente-login-field">
+                            <label htmlFor="cpfCnpj">
+                                CPF ou CNPJ
+                            </label>
+
+                            <div className="cliente-login-input-group">
+                                <i className="bi bi-person-vcard"></i>
+
+                                <input
+                                    id="cpfCnpj"
+                                    type="text"
+                                    value={cpfCnpj}
+                                    onChange={(e) =>
+                                        setCpfCnpj(e.target.value)
+                                    }
+                                    placeholder="Digite seu CPF ou CNPJ"
+                                    autoComplete="off"
+                                />
+                            </div>
+                        </div>
+
+                        <button
+                            type="submit"
+                            className="cliente-login-button"
+                            disabled={carregando}
+                        >
+                            {carregando ? (
+                                <>
+                                    <span className="spinner-border spinner-border-sm"></span>
+                                    Acessando...
+                                </>
+                            ) : (
+                                <>
+                                    Acessar minha área
+                                    <i className="bi bi-arrow-right"></i>
+                                </>
+                            )}
+                        </button>
+                    </form>
+
+                    <div className="cliente-login-security">
+                        <i className="bi bi-shield-lock-fill"></i>
+
+                        <div>
+                            <strong>Acesso seguro</strong>
+                            <span>
+                                Seus dados são utilizados apenas para identificação.
+                            </span>
+                        </div>
+                    </div>
+                </div>
             </div>
         </div>
     );
