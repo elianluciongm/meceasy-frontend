@@ -1,7 +1,7 @@
 import axios from "axios";
 
 const clienteApi = axios.create({
-    baseURL: "http://localhost:3000",
+    baseURL: "https://api.meceasy.com.br",
 });
 
 clienteApi.interceptors.request.use((config) => {

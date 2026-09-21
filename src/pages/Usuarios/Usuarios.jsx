@@ -175,6 +175,10 @@ function Usuarios() {
             return <span className="badge bg-primary text-white">Administrador</span>;
         }
 
+        if (perfil === "GERENTE") {
+            return <span className="badge bg-info text-dark">Gerente</span>;
+        }
+
         return <span className="badge bg-secondary text-white">Mecânico</span>;
     }
 
@@ -269,6 +273,7 @@ function Usuarios() {
                         >
                             <option value="">Todos</option>
                             <option value="ADMINISTRADOR">Administrador</option>
+                            <option value="GERENTE">Gerente</option>
                             <option value="MECANICO">Mecânico</option>
                         </select>
                     </div>
@@ -402,6 +407,7 @@ function Usuarios() {
                                         onChange={handleChange}
                                     >
                                         <option value="ADMINISTRADOR">Administrador</option>
+                                        <option value="GERENTE">Gerente</option>
                                         <option value="MECANICO">Mecânico</option>
                                     </select>
                                 </div>

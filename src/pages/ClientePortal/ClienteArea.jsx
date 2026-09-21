@@ -61,12 +61,16 @@ function ClienteArea() {
 
     function traduzirStatus(status) {
         switch (status) {
+            case "PENDENTE":
+                return "Pendente";
             case "ABERTA":
                 return "Aberta";
             case "EM_ANDAMENTO":
                 return "Em andamento";
             case "CONCLUIDA":
                 return "Concluída";
+            case "ENCERRADA":
+                return "Encerrada";
             case "CANCELADA":
                 return "Cancelada";
             default:
@@ -76,11 +80,13 @@ function ClienteArea() {
 
     function classeStatus(status) {
         switch (status) {
+            case "PENDENTE":
             case "ABERTA":
                 return "cliente-badge cliente-badge-blue";
             case "EM_ANDAMENTO":
                 return "cliente-badge cliente-badge-yellow";
             case "CONCLUIDA":
+            case "ENCERRADA":
                 return "cliente-badge cliente-badge-green";
             case "CANCELADA":
                 return "cliente-badge cliente-badge-red";
@@ -134,7 +140,7 @@ function ClienteArea() {
             return caminho;
         }
 
-        const baseUrl = clienteApi.defaults.baseURL || "http://localhost:3000";
+        const baseUrl = clienteApi.defaults.baseURL || "https://api.meceasy.com.br";
 
         return `${baseUrl}${caminho}`;
     }
@@ -310,7 +316,7 @@ function ClienteArea() {
 
                                                     <div>
                                                         <strong>Observações da oficina</strong>
-                                                        <p>{ordem.observacoes || "-"}</p>
+                                                        <p style={{ whiteSpace: "pre-wrap" }}>{ordem.observacoes || "-"}</p>
                                                     </div>
 
                                                     <div>
@@ -358,6 +364,59 @@ function ClienteArea() {
                                                     )}
                                                 </div>
 
+                                                <div className="cliente-vistoria-box">
+                                                    <div className="cliente-vistoria-header">
+                                                        <div>
+                                                            <strong>Orçamento detalhado</strong>
+                                                            <p>Peças e serviços vinculados à ordem de serviço.</p>
+                                                        </div>
+                                                    </div>
+
+                                                    {(ordem.pecas_os || []).length > 0 && (
+                                                        <div className="table-responsive mb-3">
+                                                            <table className="table table-sm align-middle mb-0">
+                                                                <thead><tr><th>Peça</th><th>Qtd.</th><th>Unitário</th><th>Subtotal</th></tr></thead>
+                                                                <tbody>
+                                                                    {(ordem.pecas_os || []).map((item) => (
+                                                                        <tr key={`p-${item.id}`}>
+                                                                            <td>{item.peca?.nome || "Peça"}</td>
+                                                                            <td>{item.quantidade}</td>
+                                                                            <td>{formatarValor(item.valor_unitario)}</td>
+                                                                            <td>{formatarValor(Number(item.quantidade) * Number(item.valor_unitario))}</td>
+                                                                        </tr>
+                                                                    ))}
+                                                                </tbody>
+                                                            </table>
+                                                        </div>
+                                                    )}
+
+                                                    {(ordem.servicos_os || []).length > 0 && (
+                                                        <div className="table-responsive">
+                                                            <table className="table table-sm align-middle mb-0">
+                                                                <thead><tr><th>Serviço</th><th>Valor</th></tr></thead>
+                                                                <tbody>
+                                                                    {(ordem.servicos_os || []).map((item) => (
+                                                                        <tr key={`s-${item.id}`}>
+                                                                            <td>{item.servico?.descricao || "Serviço"}</td>
+                                                                            <td>{formatarValor(item.valor_servico)}</td>
+                                                                        </tr>
+                                                                    ))}
+                                                                </tbody>
+                                                            </table>
+                                                        </div>
+                                                    )}
+
+                                                    {(ordem.pecas_os || []).length === 0 && (ordem.servicos_os || []).length === 0 && (
+                                                        <div className="cliente-vistoria-empty">Nenhum item detalhado cadastrado neste orçamento.</div>
+                                                    )}
+                                                </div>
+
+                                                {ordem.status === "CANCELADA" && ordem.motivo_cancelamento && (
+                                                    <div className="alert alert-danger mt-3">
+                                                        <strong>Motivo do cancelamento:</strong> {ordem.motivo_cancelamento}
+                                                    </div>
+                                                )}
+
                                                 <div className="cliente-os-footer">
                                                     <div>
                                                         <strong>Valor</strong>
@@ -377,7 +436,7 @@ function ClienteArea() {
                                                     </div>
                                                 </div>
 
-                                                {(ordem.status_orcamento || "PENDENTE") === "PENDENTE" && (
+                                                {(ordem.status_orcamento || "PENDENTE") === "PENDENTE" && ["PENDENTE", "ABERTA"].includes(ordem.status) && (
                                                     <div className="cliente-orcamento-box">
                                                         <label className="form-label">
                                                             Observação para a oficina

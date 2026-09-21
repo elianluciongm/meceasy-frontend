@@ -348,7 +348,7 @@ function Dashboard() {
     const totalPecas = dados.pecas.length;
 
     const ordensAbertas = dados.ordens.filter((ordem) => {
-        return normalizarStatus(ordem.status) === "ABERTA";
+        return ["PENDENTE", "ABERTA"].includes(normalizarStatus(ordem.status));
     }).length;
 
     /* =========================================================
@@ -437,7 +437,7 @@ function Dashboard() {
     const ordensAbertasFiltradas = ordensFiltradas.filter((ordem) => {
         const status = normalizarStatus(ordem.status);
 
-        return status === "ABERTA";
+        return status === "PENDENTE" || status === "ABERTA";
     }).length;
 
     const ordensEmAndamentoFiltradas = ordensFiltradas.filter((ordem) => {
@@ -455,6 +455,8 @@ function Dashboard() {
         return (
             status === "CONCLUIDA" ||
             status === "CONCLUIDO" ||
+            status === "ENCERRADA" ||
+            status === "ENCERRADO" ||
             status === "FINALIZADA" ||
             status === "FINALIZADO"
         );

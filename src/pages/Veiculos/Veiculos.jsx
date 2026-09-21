@@ -1,7 +1,11 @@
 import { useEffect, useState } from "react";
 import api from "../../services/api";
+import { useAuth } from "../../context/AuthContext";
 
 function Veiculos() {
+  const { usuario } = useAuth();
+  const podeExcluir = ["ADMINISTRADOR", "GERENTE"].includes(usuario?.perfil);
+
   const [veiculos, setVeiculos] = useState([]);
   const [clientes, setClientes] = useState([]);
   const [vinculos, setVinculos] = useState([]);
@@ -12,7 +16,12 @@ function Veiculos() {
   const [sucesso, setSucesso] = useState("");
 
   const [modalAberto, setModalAberto] = useState(false);
+  const [modalVisualizar, setModalVisualizar] = useState(false);
   const [veiculoEditando, setVeiculoEditando] = useState(null);
+  const [veiculoVisualizando, setVeiculoVisualizando] = useState(null);
+  const [ordensVeiculo, setOrdensVeiculo] = useState([]);
+  const [carregandoOrdens, setCarregandoOrdens] = useState(false);
+  const [erroDetalhes, setErroDetalhes] = useState("");
 
   const [filtros, setFiltros] = useState({
     cliente: "",
@@ -112,6 +121,38 @@ function Veiculos() {
     });
 
     setModalAberto(true);
+  }
+
+  async function abrirVisualizarVeiculo(veiculo) {
+    setVeiculoVisualizando(veiculo);
+    setOrdensVeiculo([]);
+    setErroDetalhes("");
+    setModalVisualizar(true);
+    setCarregandoOrdens(true);
+
+    try {
+      const response = await api.get("/ordens-servico");
+      setOrdensVeiculo(
+        (response.data || [])
+          .filter((ordem) => Number(ordem.veiculo_id) === Number(veiculo.id))
+          .sort((a, b) => Number(b.id) - Number(a.id))
+      );
+    } catch (error) {
+      setErroDetalhes(error.response?.data?.mensagem || "Não foi possível carregar as ordens de serviço deste veículo.");
+    } finally {
+      setCarregandoOrdens(false);
+    }
+  }
+
+  function traduzirStatus(status) {
+    return ({
+      PENDENTE: "Pendente",
+      ABERTA: "Aberta",
+      EM_ANDAMENTO: "Em andamento",
+      CONCLUIDA: "Concluída",
+      ENCERRADA: "Encerrada",
+      CANCELADA: "Cancelada",
+    })[status] || status;
   }
 
   function fecharModal() {
@@ -405,6 +446,14 @@ function Veiculos() {
                       <td>{veiculo.observacoes || "-"}</td>
                       <td className="text-end">
                         <button
+                          className="btn btn-sm btn-outline-secondary me-2"
+                          onClick={() => abrirVisualizarVeiculo(veiculo)}
+                        >
+                          <i className="bi bi-eye me-1"></i>
+                          Visualizar
+                        </button>
+
+                        <button
                           className="btn btn-sm btn-outline-primary me-2"
                           onClick={() => abrirModalEditarVeiculo(veiculo)}
                         >
@@ -412,13 +461,15 @@ function Veiculos() {
                           Editar
                         </button>
 
-                        <button
-                          className="btn btn-sm btn-outline-danger"
-                          onClick={() => deletarVeiculo(veiculo.id)}
-                        >
-                          <i className="bi bi-trash me-1"></i>
-                          Excluir
-                        </button>
+                        {podeExcluir && (
+                          <button
+                            className="btn btn-sm btn-outline-danger"
+                            onClick={() => deletarVeiculo(veiculo.id)}
+                          >
+                            <i className="bi bi-trash me-1"></i>
+                            Excluir
+                          </button>
+                        )}
                       </td>
                     </tr>
                   );
@@ -428,6 +479,60 @@ function Veiculos() {
           </div>
         )}
       </div>
+
+      {modalVisualizar && veiculoVisualizando && (
+        <div className="modal-overlay">
+          <div className="modal-box modal-box-xl">
+            <div className="modal-header-custom">
+              <div>
+                <h5>Veículo #{veiculoVisualizando.id}</h5>
+                <p>Dados do veículo, cliente vinculado e histórico de ordens de serviço.</p>
+              </div>
+              <button className="modal-close" onClick={() => setModalVisualizar(false)}>
+                <i className="bi bi-x-lg"></i>
+              </button>
+            </div>
+
+            <div className="modal-form-area">
+              <div className="row g-3 mb-4">
+                <div className="col-md-6"><strong>Cliente</strong><div>{buscarClienteDoVeiculo(veiculoVisualizando.id)?.nome || "-"}</div></div>
+                <div className="col-md-6"><strong>Placa</strong><div>{veiculoVisualizando.placa}</div></div>
+                <div className="col-md-6"><strong>Modelo</strong><div>{veiculoVisualizando.modelo}</div></div>
+                <div className="col-md-6"><strong>Observações</strong><div>{veiculoVisualizando.observacoes || "-"}</div></div>
+              </div>
+
+              <hr />
+              <h6 className="fw-bold">Ordens de serviço vinculadas</h6>
+              {erroDetalhes && <div className="alert alert-warning">{erroDetalhes}</div>}
+              {carregandoOrdens ? (
+                <p className="text-muted">Carregando ordens de serviço...</p>
+              ) : ordensVeiculo.length === 0 ? (
+                <p className="text-muted small">Nenhuma ordem de serviço vinculada.</p>
+              ) : (
+                <div className="table-responsive">
+                  <table className="table table-sm align-middle">
+                    <thead><tr><th>OS</th><th>Cliente</th><th>Solicitação</th><th>Status</th></tr></thead>
+                    <tbody>
+                      {ordensVeiculo.map((ordem) => (
+                        <tr key={ordem.id}>
+                          <td>#{ordem.id}</td>
+                          <td>{ordem.cliente?.nome || "-"}</td>
+                          <td>{ordem.solicitado}</td>
+                          <td>{traduzirStatus(ordem.status)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            <div className="modal-actions">
+              <button className="btn btn-outline-secondary" onClick={() => setModalVisualizar(false)}>Fechar</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {modalAberto && (
         <div className="modal-overlay">

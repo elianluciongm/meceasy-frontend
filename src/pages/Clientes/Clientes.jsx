@@ -1,7 +1,11 @@
 import { useEffect, useState } from "react";
 import api from "../../services/api";
+import { useAuth } from "../../context/AuthContext";
 
 function Clientes() {
+    const { usuario } = useAuth();
+    const podeExcluir = ["ADMINISTRADOR", "GERENTE"].includes(usuario?.perfil);
+
     const [clientes, setClientes] = useState([]);
     const [carregando, setCarregando] = useState(false);
     const [salvando, setSalvando] = useState(false);
@@ -9,7 +13,13 @@ function Clientes() {
     const [sucesso, setSucesso] = useState("");
 
     const [modalAberto, setModalAberto] = useState(false);
+    const [modalVisualizar, setModalVisualizar] = useState(false);
     const [clienteEditando, setClienteEditando] = useState(null);
+    const [clienteVisualizando, setClienteVisualizando] = useState(null);
+    const [veiculosCliente, setVeiculosCliente] = useState([]);
+    const [ordensCliente, setOrdensCliente] = useState([]);
+    const [carregandoDetalhes, setCarregandoDetalhes] = useState(false);
+    const [erroDetalhes, setErroDetalhes] = useState("");
 
     const [filtros, setFiltros] = useState({
         nome: "",
@@ -83,6 +93,54 @@ function Clientes() {
         });
 
         setModalAberto(true);
+    }
+
+    async function abrirVisualizarCliente(cliente) {
+        setClienteVisualizando(cliente);
+        setVeiculosCliente([]);
+        setOrdensCliente([]);
+        setErroDetalhes("");
+        setModalVisualizar(true);
+        setCarregandoDetalhes(true);
+
+        const [vinculosResult, ordensResult] = await Promise.allSettled([
+            api.get("/veiculo-cliente"),
+            api.get("/ordens-servico"),
+        ]);
+
+        if (vinculosResult.status === "fulfilled") {
+            setVeiculosCliente(
+                (vinculosResult.value.data || [])
+                    .filter((vinculo) => Number(vinculo.cliente_id) === Number(cliente.id))
+                    .map((vinculo) => vinculo.veiculo)
+                    .filter(Boolean)
+            );
+        }
+
+        if (ordensResult.status === "fulfilled") {
+            setOrdensCliente(
+                (ordensResult.value.data || [])
+                    .filter((ordem) => Number(ordem.cliente_id) === Number(cliente.id))
+                    .sort((a, b) => Number(b.id) - Number(a.id))
+            );
+        }
+
+        if (vinculosResult.status === "rejected" || ordensResult.status === "rejected") {
+            setErroDetalhes("Alguns dados relacionados não puderam ser carregados.");
+        }
+
+        setCarregandoDetalhes(false);
+    }
+
+    function traduzirStatus(status) {
+        return ({
+            PENDENTE: "Pendente",
+            ABERTA: "Aberta",
+            EM_ANDAMENTO: "Em andamento",
+            CONCLUIDA: "Concluída",
+            ENCERRADA: "Encerrada",
+            CANCELADA: "Cancelada",
+        })[status] || status;
     }
 
     function fecharModal() {
@@ -310,6 +368,14 @@ function Clientes() {
                                         <td>{cliente.telefone}</td>
                                         <td className="text-end">
                                             <button
+                                                className="btn btn-sm btn-outline-secondary me-2"
+                                                onClick={() => abrirVisualizarCliente(cliente)}
+                                            >
+                                                <i className="bi bi-eye me-1"></i>
+                                                Visualizar
+                                            </button>
+
+                                            <button
                                                 className="btn btn-sm btn-outline-primary me-2"
                                                 onClick={() => abrirModalEditarCliente(cliente)}
                                             >
@@ -317,13 +383,15 @@ function Clientes() {
                                                 Editar
                                             </button>
 
-                                            <button
-                                                className="btn btn-sm btn-outline-danger"
-                                                onClick={() => deletarCliente(cliente.id)}
-                                            >
-                                                <i className="bi bi-trash me-1"></i>
-                                                Excluir
-                                            </button>
+                                            {podeExcluir && (
+                                                <button
+                                                    className="btn btn-sm btn-outline-danger"
+                                                    onClick={() => deletarCliente(cliente.id)}
+                                                >
+                                                    <i className="bi bi-trash me-1"></i>
+                                                    Excluir
+                                                </button>
+                                            )}
                                         </td>
                                     </tr>
                                 ))}
@@ -332,6 +400,86 @@ function Clientes() {
                     </div>
                 )}
             </div>
+
+            {modalVisualizar && clienteVisualizando && (
+                <div className="modal-overlay">
+                    <div className="modal-box modal-box-xl">
+                        <div className="modal-header-custom">
+                            <div>
+                                <h5>Cliente #{clienteVisualizando.id}</h5>
+                                <p>Dados do cadastro, veículos vinculados e ordens de serviço.</p>
+                            </div>
+                            <button className="modal-close" onClick={() => setModalVisualizar(false)}>
+                                <i className="bi bi-x-lg"></i>
+                            </button>
+                        </div>
+
+                        <div className="modal-form-area">
+                            <div className="row g-3 mb-4">
+                                <div className="col-md-6"><strong>Nome</strong><div>{clienteVisualizando.nome}</div></div>
+                                <div className="col-md-6"><strong>CPF/CNPJ</strong><div>{clienteVisualizando.cpf_cnpj}</div></div>
+                                <div className="col-md-6"><strong>Telefone</strong><div>{clienteVisualizando.telefone}</div></div>
+                                <div className="col-md-6"><strong>E-mail</strong><div>{clienteVisualizando.email}</div></div>
+                            </div>
+
+                            {erroDetalhes && <div className="alert alert-warning">{erroDetalhes}</div>}
+                            {carregandoDetalhes ? (
+                                <p className="text-muted">Carregando dados vinculados...</p>
+                            ) : (
+                                <>
+                                    <hr />
+                                    <h6 className="fw-bold">Veículos vinculados</h6>
+                                    {veiculosCliente.length === 0 ? (
+                                        <p className="text-muted small">Nenhum veículo vinculado.</p>
+                                    ) : (
+                                        <div className="table-responsive mb-4">
+                                            <table className="table table-sm align-middle">
+                                                <thead><tr><th>Placa</th><th>Modelo</th><th>Observações</th></tr></thead>
+                                                <tbody>
+                                                    {veiculosCliente.map((veiculo) => (
+                                                        <tr key={veiculo.id}>
+                                                            <td>{veiculo.placa}</td>
+                                                            <td>{veiculo.modelo}</td>
+                                                            <td>{veiculo.observacoes || "-"}</td>
+                                                        </tr>
+                                                    ))}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    )}
+
+                                    <h6 className="fw-bold">Ordens de serviço</h6>
+                                    {ordensCliente.length === 0 ? (
+                                        <p className="text-muted small">Nenhuma ordem de serviço vinculada.</p>
+                                    ) : (
+                                        <div className="table-responsive">
+                                            <table className="table table-sm align-middle">
+                                                <thead><tr><th>OS</th><th>Veículo</th><th>Solicitação</th><th>Status</th></tr></thead>
+                                                <tbody>
+                                                    {ordensCliente.map((ordem) => (
+                                                        <tr key={ordem.id}>
+                                                            <td>#{ordem.id}</td>
+                                                            <td>{ordem.veiculo ? `${ordem.veiculo.placa} - ${ordem.veiculo.modelo}` : "-"}</td>
+                                                            <td>{ordem.solicitado}</td>
+                                                            <td>{traduzirStatus(ordem.status)}</td>
+                                                        </tr>
+                                                    ))}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    )}
+                                </>
+                            )}
+                        </div>
+
+                        <div className="modal-actions">
+                            <button className="btn btn-outline-secondary" onClick={() => setModalVisualizar(false)}>
+                                Fechar
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             {modalAberto && (
                 <div className="modal-overlay">

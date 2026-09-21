@@ -20,8 +20,8 @@ function Login() {
         setCarregando(true);
 
         try {
-            await login(usuarioLogin, senha);
-            navigate("/dashboard");
+            const resultado = await login(usuarioLogin, senha);
+            navigate(resultado.usuario?.perfil === "MECANICO" ? "/ordens-servico" : "/dashboard");
         } catch (error) {
             setErro(error.response?.data?.mensagem || "Erro ao realizar login.");
         } finally {
