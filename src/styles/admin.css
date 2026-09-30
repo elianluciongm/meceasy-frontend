@@ -4446,3 +4446,26 @@ textarea.form-control {
         margin-right: 12px;
     }
 }
+
+/* ==============================
+   PORTAL - VERIFICAÇÃO POR E-MAIL
+   ============================== */
+.cliente-login-code-actions {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    margin-top: 16px;
+}
+
+.cliente-login-code-actions .btn-link {
+    text-decoration: none;
+    font-weight: 600;
+}
+
+@media (max-width: 576px) {
+    .cliente-login-code-actions {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+}

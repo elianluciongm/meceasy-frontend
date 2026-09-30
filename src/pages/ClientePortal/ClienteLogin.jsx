@@ -2,29 +2,65 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import clienteApi from "../../services/clienteApi";
 import logo from "../../assets/logo.png";
-import logo2 from "../../assets/logo2.png";
 
 function ClienteLogin() {
     const navigate = useNavigate();
 
     const [cpfCnpj, setCpfCnpj] = useState("");
+    const [codigo, setCodigo] = useState("");
+    const [etapa, setEtapa] = useState("DOCUMENTO");
+    const [emailMascarado, setEmailMascarado] = useState("");
     const [erro, setErro] = useState("");
+    const [sucesso, setSucesso] = useState("");
     const [carregando, setCarregando] = useState(false);
+    const [reenviando, setReenviando] = useState(false);
 
-    async function handleSubmit(e) {
+    async function solicitarCodigo(e) {
         e.preventDefault();
+
+        if (!cpfCnpj.trim()) {
+            setErro("Informe seu CPF ou CNPJ.");
+            return;
+        }
 
         try {
             setCarregando(true);
             setErro("");
-
-            if (!cpfCnpj) {
-                setErro("Informe seu CPF ou CNPJ.");
-                return;
-            }
+            setSucesso("");
 
             const response = await clienteApi.post("/portal-cliente/login", {
                 cpf_cnpj: cpfCnpj,
+            });
+
+            setEmailMascarado(response.data.cliente?.email_mascarado || "seu e-mail cadastrado");
+            setEtapa("CODIGO");
+            setSucesso(response.data.mensagem || "Código enviado para o seu e-mail.");
+        } catch (error) {
+            setErro(
+                error.response?.data?.mensagem ||
+                "Não foi possível enviar o código de verificação."
+            );
+        } finally {
+            setCarregando(false);
+        }
+    }
+
+    async function verificarCodigo(e) {
+        e.preventDefault();
+
+        if (!/^\d{6}$/.test(codigo.trim())) {
+            setErro("Informe o código de 6 dígitos recebido por e-mail.");
+            return;
+        }
+
+        try {
+            setCarregando(true);
+            setErro("");
+            setSucesso("");
+
+            const response = await clienteApi.post("/portal-cliente/verificar-codigo", {
+                cpf_cnpj: cpfCnpj,
+                codigo: codigo.trim(),
             });
 
             localStorage.setItem("clienteToken", response.data.token);
@@ -37,50 +73,66 @@ function ClienteLogin() {
         } catch (error) {
             setErro(
                 error.response?.data?.mensagem ||
-                "Erro ao acessar área do cliente."
+                "Não foi possível validar o código de verificação."
             );
         } finally {
             setCarregando(false);
         }
     }
 
+    async function reenviarCodigo() {
+        try {
+            setReenviando(true);
+            setErro("");
+            setSucesso("");
+
+            const response = await clienteApi.post("/portal-cliente/login", {
+                cpf_cnpj: cpfCnpj,
+            });
+
+            setCodigo("");
+            setEmailMascarado(response.data.cliente?.email_mascarado || emailMascarado);
+            setSucesso("Um novo código foi enviado para o seu e-mail.");
+        } catch (error) {
+            setErro(
+                error.response?.data?.mensagem ||
+                "Não foi possível reenviar o código."
+            );
+        } finally {
+            setReenviando(false);
+        }
+    }
+
+    function voltarParaDocumento() {
+        setEtapa("DOCUMENTO");
+        setCodigo("");
+        setErro("");
+        setSucesso("");
+    }
+
     return (
         <div className="cliente-login-page">
-            {/* elementos decorativos */}
             <div className="cliente-login-shape cliente-login-shape-one"></div>
             <div className="cliente-login-shape cliente-login-shape-two"></div>
 
             <div className="cliente-login-wrapper">
-
-                {/* LADO ESQUERDO */}
                 <div className="cliente-login-info">
                     <div className="cliente-login-logo-box">
-                        <img
-                            src={logo}
-                            alt="MecEasy"
-                            className="cliente-login-logo"
-                        />
+                        <img src={logo} alt="MecEasy" className="cliente-login-logo" />
                     </div>
 
-                    <span className="cliente-login-eyebrow">
-                        Portal do cliente
-                    </span>
+                    <span className="cliente-login-eyebrow">Portal do cliente</span>
 
-                    <h1>
-                        Acompanhe seu veículo de forma simples e transparente.
-                    </h1>
+                    <h1>Acompanhe seu veículo de forma simples e transparente.</h1>
 
                     <div className="cliente-login-features">
                         <div className="cliente-login-feature">
                             <div className="cliente-login-feature-icon">
                                 <i className="bi bi-car-front-fill"></i>
                             </div>
-
                             <div>
                                 <strong>Seus veículos</strong>
-                                <span>
-                                    Consulte os veículos vinculados ao seu cadastro.
-                                </span>
+                                <span>Consulte os veículos vinculados ao seu cadastro.</span>
                             </div>
                         </div>
 
@@ -88,12 +140,9 @@ function ClienteLogin() {
                             <div className="cliente-login-feature-icon">
                                 <i className="bi bi-clipboard-check-fill"></i>
                             </div>
-
                             <div>
                                 <strong>Ordens de serviço</strong>
-                                <span>
-                                    Acompanhe serviços e andamento da sua OS.
-                                </span>
+                                <span>Acompanhe serviços e andamento da sua OS.</span>
                             </div>
                         </div>
 
@@ -101,18 +150,14 @@ function ClienteLogin() {
                             <div className="cliente-login-feature-icon">
                                 <i className="bi bi-shield-check"></i>
                             </div>
-
                             <div>
-                                <strong>Vistoria e orçamento</strong>
-                                <span>
-                                    Visualize fotos e responda aos orçamentos.
-                                </span>
+                                <strong>Acesso protegido</strong>
+                                <span>Use um código temporário enviado para seu e-mail.</span>
                             </div>
                         </div>
                     </div>
                 </div>
 
-                {/* CARD LOGIN */}
                 <div className="cliente-login-card">
                     <div className="cliente-login-card-header">
                         <span className="cliente-login-badge">
@@ -122,70 +167,130 @@ function ClienteLogin() {
 
                         <h2>Área do Cliente</h2>
 
-                        <p>
-                            Informe seu CPF ou CNPJ para acessar suas informações.
-                        </p>
+                        {etapa === "DOCUMENTO" ? (
+                            <p>Informe seu CPF ou CNPJ para receber um código de acesso.</p>
+                        ) : (
+                            <p>
+                                Digite o código enviado para <strong>{emailMascarado}</strong>.
+                            </p>
+                        )}
                     </div>
 
                     {erro && (
-                        <div
-                            className="alert alert-danger cliente-login-alert"
-                            role="alert"
-                        >
+                        <div className="alert alert-danger cliente-login-alert" role="alert">
                             <i className="bi bi-exclamation-triangle-fill"></i>
                             <span>{erro}</span>
                         </div>
                     )}
 
-                    <form onSubmit={handleSubmit}>
-                        <div className="cliente-login-field">
-                            <label htmlFor="cpfCnpj">
-                                CPF ou CNPJ
-                            </label>
-
-                            <div className="cliente-login-input-group">
-                                <i className="bi bi-person-vcard"></i>
-
-                                <input
-                                    id="cpfCnpj"
-                                    type="text"
-                                    value={cpfCnpj}
-                                    onChange={(e) =>
-                                        setCpfCnpj(e.target.value)
-                                    }
-                                    placeholder="Digite seu CPF ou CNPJ"
-                                    autoComplete="off"
-                                />
-                            </div>
+                    {sucesso && (
+                        <div className="alert alert-success cliente-login-alert" role="alert">
+                            <i className="bi bi-check-circle-fill"></i>
+                            <span>{sucesso}</span>
                         </div>
+                    )}
 
-                        <button
-                            type="submit"
-                            className="cliente-login-button"
-                            disabled={carregando}
-                        >
-                            {carregando ? (
-                                <>
-                                    <span className="spinner-border spinner-border-sm"></span>
-                                    Acessando...
-                                </>
-                            ) : (
-                                <>
-                                    Acessar minha área
-                                    <i className="bi bi-arrow-right"></i>
-                                </>
-                            )}
-                        </button>
-                    </form>
+                    {etapa === "DOCUMENTO" ? (
+                        <form onSubmit={solicitarCodigo}>
+                            <div className="cliente-login-field">
+                                <label htmlFor="cpfCnpj">CPF ou CNPJ</label>
+                                <div className="cliente-login-input-group">
+                                    <i className="bi bi-person-vcard"></i>
+                                    <input
+                                        id="cpfCnpj"
+                                        type="text"
+                                        value={cpfCnpj}
+                                        onChange={(e) => setCpfCnpj(e.target.value)}
+                                        placeholder="Digite seu CPF ou CNPJ"
+                                        autoComplete="username"
+                                    />
+                                </div>
+                            </div>
+
+                            <button
+                                type="submit"
+                                className="cliente-login-button"
+                                disabled={carregando}
+                            >
+                                {carregando ? (
+                                    <>
+                                        <span className="spinner-border spinner-border-sm"></span>
+                                        Enviando código...
+                                    </>
+                                ) : (
+                                    <>
+                                        Receber código por e-mail
+                                        <i className="bi bi-envelope-arrow-up"></i>
+                                    </>
+                                )}
+                            </button>
+                        </form>
+                    ) : (
+                        <form onSubmit={verificarCodigo}>
+                            <div className="cliente-login-field">
+                                <label htmlFor="codigo">Código de verificação</label>
+                                <div className="cliente-login-input-group">
+                                    <i className="bi bi-shield-lock"></i>
+                                    <input
+                                        id="codigo"
+                                        type="text"
+                                        inputMode="numeric"
+                                        maxLength={6}
+                                        value={codigo}
+                                        onChange={(e) => setCodigo(e.target.value.replace(/\D/g, ""))}
+                                        placeholder="000000"
+                                        autoComplete="one-time-code"
+                                    />
+                                </div>
+                                <small className="text-muted mt-2 d-block">
+                                    O código é válido por 10 minutos e pode ser usado uma única vez.
+                                </small>
+                            </div>
+
+                            <button
+                                type="submit"
+                                className="cliente-login-button"
+                                disabled={carregando}
+                            >
+                                {carregando ? (
+                                    <>
+                                        <span className="spinner-border spinner-border-sm"></span>
+                                        Validando...
+                                    </>
+                                ) : (
+                                    <>
+                                        Acessar minha área
+                                        <i className="bi bi-arrow-right"></i>
+                                    </>
+                                )}
+                            </button>
+
+                            <div className="cliente-login-code-actions">
+                                <button
+                                    type="button"
+                                    className="btn btn-link p-0"
+                                    onClick={reenviarCodigo}
+                                    disabled={reenviando}
+                                >
+                                    {reenviando ? "Enviando..." : "Reenviar código"}
+                                </button>
+
+                                <button
+                                    type="button"
+                                    className="btn btn-link p-0 text-secondary"
+                                    onClick={voltarParaDocumento}
+                                >
+                                    Alterar CPF/CNPJ
+                                </button>
+                            </div>
+                        </form>
+                    )}
 
                     <div className="cliente-login-security">
                         <i className="bi bi-shield-lock-fill"></i>
-
                         <div>
-                            <strong>Acesso seguro</strong>
-                            <span>
-                                Seus dados são utilizados apenas para identificação.
-                            </span>
+                            <strong>Acesso protegido por código</strong>
+                            <span>O código é temporário e não fica armazenado em texto no banco de dados.</span>
                         </div>
                     </div>
                 </div>

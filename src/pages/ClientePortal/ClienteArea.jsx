@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { io } from "socket.io-client";
 import { useNavigate } from "react-router-dom";
 import clienteApi from "../../services/clienteApi";
 import logo from "../../assets/logo.png";
@@ -51,6 +52,36 @@ function ClienteArea() {
 
     useEffect(() => {
         carregarAreaCliente();
+
+        const token = localStorage.getItem("clienteToken");
+        if (!token) return undefined;
+
+        const socket = io("https://api.meceasy.com.br", {
+            auth: { token },
+            transports: ["websocket", "polling"],
+        });
+
+        socket.on("connect", () => {
+            console.log("Socket do cliente conectado.");
+        });
+
+        socket.on("ordem:atualizada", (dados) => {
+            setOrdens((atuais) =>
+                atuais.map((ordem) =>
+                    Number(ordem.id) === Number(dados.id)
+                        ? { ...ordem, ...dados }
+                        : ordem
+                )
+            );
+        });
+
+        socket.on("connect_error", (error) => {
+            console.warn("Não foi possível conectar ao canal em tempo real:", error.message);
+        });
+
+        return () => {
+            socket.disconnect();
+        };
     }, []);
 
     function sair() {
