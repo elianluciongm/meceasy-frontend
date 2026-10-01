@@ -1,5 +1,12 @@
 import { useEffect, useState } from "react";
 import { io } from "socket.io-client";
+import {
+    ativarNotificacoes,
+    desativarNotificacoes,
+    obterEstadoNotificacoes,
+    sincronizarNotificacoesJaPermitidas,
+    suporteNotificacoes,
+} from "../../services/pushNotifications";
 import { useNavigate } from "react-router-dom";
 import clienteApi from "../../services/clienteApi";
 import logo from "../../assets/logo.png";
@@ -16,6 +23,8 @@ function ClienteArea() {
     const [respondendoId, setRespondendoId] = useState(null);
     const [erro, setErro] = useState("");
     const [sucesso, setSucesso] = useState("");
+    const [permissaoNotificacao, setPermissaoNotificacao] = useState("default");
+    const [ativandoNotificacoes, setAtivandoNotificacoes] = useState(false);
 
     async function carregarAreaCliente() {
         try {
@@ -51,10 +60,14 @@ function ClienteArea() {
     }
 
     useEffect(() => {
-        carregarAreaCliente();
-
         const token = localStorage.getItem("clienteToken");
-        if (!token) return undefined;
+        if (!token) {
+            carregarAreaCliente();
+            return undefined;
+        }
+
+        carregarAreaCliente();
+        carregarEstadoNotificacoes();
 
         const socket = io("https://api.meceasy.com.br", {
             auth: { token },
@@ -84,10 +97,46 @@ function ClienteArea() {
         };
     }, []);
 
-    function sair() {
-        localStorage.removeItem("clienteToken");
-        localStorage.removeItem("clienteDados");
-        navigate("/cliente/login");
+    async function carregarEstadoNotificacoes() {
+        const estado = await obterEstadoNotificacoes();
+        setPermissaoNotificacao(estado);
+
+        if (estado === "granted") {
+            try {
+                await sincronizarNotificacoesJaPermitidas();
+            } catch (error) {
+                console.warn("Não foi possível sincronizar as notificações:", error.message);
+            }
+        }
+    }
+
+    async function solicitarNotificacoes() {
+        try {
+            setAtivandoNotificacoes(true);
+            setErro("");
+            setSucesso("");
+
+            await ativarNotificacoes();
+            setPermissaoNotificacao("granted");
+            setSucesso("Notificações do navegador ativadas com sucesso.");
+        } catch (error) {
+            setPermissaoNotificacao(Notification.permission);
+            setErro(error.message || "Não foi possível ativar as notificações.");
+        } finally {
+            setAtivandoNotificacoes(false);
+        }
+    }
+
+    async function sair() {
+        try {
+            await desativarNotificacoes();
+        } catch (error) {
+            console.warn("Não foi possível remover a assinatura de notificações:", error.message);
+        } finally {
+            localStorage.removeItem("clienteToken");
+            localStorage.removeItem("clienteDados");
+            navigate("/cliente/login");
+        }
     }
 
     function traduzirStatus(status) {
@@ -250,6 +299,39 @@ function ClienteArea() {
                                 <span>{cliente?.cpf_cnpj}</span>
                             </div>
                         </section>
+
+                        {suporteNotificacoes() && permissaoNotificacao !== "granted" && (
+                            <section className="cliente-notification-card">
+                                <div>
+                                    <span className="cliente-notification-eyebrow">Notificações</span>
+                                    <h3>Receba atualizações da sua ordem de serviço</h3>
+                                    <p>
+                                        Permita as notificações do navegador para ser avisado quando houver mudanças no status da sua OS.
+                                    </p>
+                                </div>
+
+                                <button
+                                    type="button"
+                                    className="cliente-notification-btn"
+                                    onClick={solicitarNotificacoes}
+                                    disabled={ativandoNotificacoes || permissaoNotificacao === "denied"}
+                                >
+                                    <i className="bi bi-bell-fill me-2"></i>
+                                    {ativandoNotificacoes
+                                        ? "Ativando..."
+                                        : permissaoNotificacao === "denied"
+                                            ? "Notificações bloqueadas"
+                                            : "Ativar notificações"}
+                                </button>
+                            </section>
+                        )}
+
+                        {permissaoNotificacao === "granted" && (
+                            <div className="cliente-notification-status">
+                                <i className="bi bi-bell-fill me-2"></i>
+                                Notificações do navegador estão ativadas.
+                            </div>
+                        )}
 
                         {erro && (
                             <div className="alert alert-danger" role="alert">

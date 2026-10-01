@@ -4469,3 +4469,83 @@ textarea.form-control {
         align-items: flex-start;
     }
 }
+
+
+/* Notificações nativas do navegador - Área do Cliente */
+.cliente-notification-card {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 24px;
+    padding: 20px 22px;
+    margin: 18px 0;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    background: #ffffff;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.05);
+}
+
+.cliente-notification-eyebrow {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #64748b;
+}
+
+.cliente-notification-card h3 {
+    margin: 0 0 6px;
+    font-size: 1.08rem;
+    color: #0f172a;
+}
+
+.cliente-notification-card p {
+    margin: 0;
+    color: #64748b;
+}
+
+.cliente-notification-btn {
+    flex: 0 0 auto;
+    border: 0;
+    border-radius: 10px;
+    padding: 10px 16px;
+    background: #0f172a;
+    color: #fff;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 0.15s ease, opacity 0.15s ease;
+}
+
+.cliente-notification-btn:hover:not(:disabled) {
+    transform: translateY(-1px);
+}
+
+.cliente-notification-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.cliente-notification-status {
+    display: inline-flex;
+    align-items: center;
+    padding: 9px 13px;
+    margin: 4px 0 18px;
+    border-radius: 999px;
+    background: #ecfdf5;
+    color: #166534;
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
+@media (max-width: 768px) {
+    .cliente-notification-card {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .cliente-notification-btn {
+        width: 100%;
+    }
+}
