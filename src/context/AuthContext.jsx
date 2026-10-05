@@ -1,56 +1,68 @@
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import api from "../services/api";
+import {
+    EVENTO_SESSAO_ALTERADA,
+    lerSessaoSalva,
+    limparSessao,
+    salvarSessao,
+    tempoAteExpiracao,
+} from "../services/authSession";
 
 const AuthContext = createContext();
 
 export function AuthProvider({ children }) {
-    const [usuario, setUsuario] = useState(() => {
-        const usuarioSalvo = localStorage.getItem("usuario");
+    // Valida o JWT ANTES de renderizar as rotas: não abre o painel com token vencido.
+    const [sessao, setSessao] = useState(lerSessaoSalva);
 
-        if (usuarioSalvo) {
-            return JSON.parse(usuarioSalvo);
-        }
+    useEffect(() => {
+        const sincronizar = () => setSessao(lerSessaoSalva());
+        const sincronizarAbas = (event) => {
+            if (event.key === "token" || event.key === "usuario" || event.key === null) {
+                sincronizar();
+            }
+        };
+        const sincronizarAoVoltar = () => {
+            if (document.visibilityState === "visible") sincronizar();
+        };
 
-        return null;
-    });
+        window.addEventListener(EVENTO_SESSAO_ALTERADA, sincronizar);
+        window.addEventListener("storage", sincronizarAbas);
+        window.addEventListener("focus", sincronizar);
+        document.addEventListener("visibilitychange", sincronizarAoVoltar);
+        return () => {
+            window.removeEventListener(EVENTO_SESSAO_ALTERADA, sincronizar);
+            window.removeEventListener("storage", sincronizarAbas);
+            window.removeEventListener("focus", sincronizar);
+            document.removeEventListener("visibilitychange", sincronizarAoVoltar);
+        };
+    }, []);
 
-    const [token, setToken] = useState(() => {
-        return localStorage.getItem("token");
-    });
+    useEffect(() => {
+        if (!sessao.token) return undefined;
+        // Também encerra a sessão quando a aba permanece aberta por várias horas.
+        const timeout = window.setTimeout(() => limparSessao(sessao.token), tempoAteExpiracao(sessao.token));
+        return () => window.clearTimeout(timeout);
+    }, [sessao.token]);
 
     async function login(usuarioLogin, senha) {
-        const response = await api.post("/auth/login", {
-            usuario: usuarioLogin,
-            senha,
-        });
-
+        const response = await api.post("/auth/login", { usuario: usuarioLogin, senha });
         const { token, usuario } = response.data;
-
-        localStorage.setItem("token", token);
-        localStorage.setItem("usuario", JSON.stringify(usuario));
-
-        setToken(token);
-        setUsuario(usuario);
-
+        salvarSessao(token, usuario);
+        setSessao({ token, usuario });
         return response.data;
     }
 
     function logout() {
-        localStorage.removeItem("token");
-        localStorage.removeItem("usuario");
-
-        setToken(null);
-        setUsuario(null);
+        limparSessao();
+        setSessao({ token: null, usuario: null });
     }
-
-    const autenticado = !!token;
 
     return (
         <AuthContext.Provider
             value={{
-                usuario,
-                token,
-                autenticado,
+                usuario: sessao.usuario,
+                token: sessao.token,
+                autenticado: Boolean(sessao.token && sessao.usuario),
                 login,
                 logout,
             }}
