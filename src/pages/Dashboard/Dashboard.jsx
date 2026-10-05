@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import api from "../../services/api";
+import { useAtualizacaoTempoReal } from "../../services/adminRealtime";
 
 import {
     Chart as ChartJS,
@@ -251,30 +252,6 @@ function Dashboard() {
                 pecas,
             });
 
-            /* =================================================
-               LOGS ÚTEIS
-               Pode deixar por enquanto.
-               Depois que estiver tudo certo, pode remover.
-            ================================================= */
-
-            console.log("DASHBOARD - CLIENTES:", clientes);
-            console.log("DASHBOARD - VEÍCULOS:", veiculos);
-            console.log("DASHBOARD - ORDENS:", ordens);
-            console.log("DASHBOARD - PEÇAS:", pecas);
-
-            console.log(
-                "STATUS DAS ORDENS:",
-                [...new Set(ordens.map((ordem) => ordem.status))]
-            );
-
-            if (ordens.length > 0) {
-                console.log("EXEMPLO DE OS:", ordens[0]);
-                console.log(
-                    "DATA IDENTIFICADA DA OS:",
-                    pegarDataItem(ordens[0])
-                );
-            }
-
             /*
              * Mostra erro somente das APIs realmente importantes
              * que falharam, sem impedir o resto do Dashboard.
@@ -334,6 +311,8 @@ function Dashboard() {
             setCarregando(false);
         }
     }
+
+    useAtualizacaoTempoReal(["todos"], carregarDashboard);
 
     useEffect(() => {
         carregarDashboard();

@@ -74,8 +74,10 @@ function ClienteArea() {
             transports: ["websocket", "polling"],
         });
 
+        let jaConectou = false;
         socket.on("connect", () => {
-            console.log("Socket do cliente conectado.");
+            if (jaConectou) carregarAreaCliente();
+            jaConectou = true;
         });
 
         socket.on("ordem:atualizada", (dados) => {
@@ -86,6 +88,14 @@ function ClienteArea() {
                         : ordem
                 )
             );
+            // Também carrega peças, serviços e valores quando o orçamento é modificado.
+            carregarAreaCliente();
+        });
+
+        socket.on("ordem:criada", () => carregarAreaCliente());
+
+        socket.on("ordem:removida", ({ id }) => {
+            setOrdens((atuais) => atuais.filter((ordem) => Number(ordem.id) !== Number(id)));
         });
 
         socket.on("connect_error", (error) => {

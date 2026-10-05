@@ -4599,13 +4599,6 @@ textarea.form-control {
         object-fit: contain;
     }
 
-    .mobile-navigation-title {
-        margin-left: auto;
-        font-size: 13px;
-        font-weight: 600;
-        color: var(--color-text-on-ink-muted);
-    }
-
     .sidebar-backdrop {
         display: block;
         position: fixed;

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import api from "../../services/api";
+import { useAtualizacaoTempoReal } from "../../services/adminRealtime";
 
 function Usuarios() {
     const [usuarios, setUsuarios] = useState([]);
@@ -37,6 +38,8 @@ function Usuarios() {
             setCarregando(false);
         }
     }
+
+    useAtualizacaoTempoReal(["usuarios"], carregarUsuarios);
 
     useEffect(() => {
         carregarUsuarios();

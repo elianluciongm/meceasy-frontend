@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import api from "../../services/api";
+import { useAtualizacaoTempoReal } from "../../services/adminRealtime";
 import { useAuth } from "../../context/AuthContext";
 
 const FORM_INICIAL = {
@@ -82,6 +83,8 @@ function OrdensServico() {
             setSucesso("Catálogos de peças e serviços atualizados.");
         } catch (error) { setErro(error.response?.data?.mensagem || "Erro ao atualizar catálogos."); }
     }
+
+    useAtualizacaoTempoReal(["ordens-servico", "clientes", "veiculos", "vinculos", "pecas", "servicos"], carregarDados);
 
     useEffect(() => { carregarDados(); }, []);
 

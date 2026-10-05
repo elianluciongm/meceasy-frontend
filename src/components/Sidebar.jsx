@@ -56,7 +56,6 @@ function Sidebar() {
                     <i className="bi bi-list" aria-hidden="true" />
                 </button>
                 <img src={logo} alt="MecEasy" className="mobile-navigation-logo" />
-                <span className="mobile-navigation-title">Módulos</span>
             </header>
 
             {menuAberto && (

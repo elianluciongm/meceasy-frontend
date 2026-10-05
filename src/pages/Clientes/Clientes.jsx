@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import api from "../../services/api";
+import { useAtualizacaoTempoReal } from "../../services/adminRealtime";
 import { useAuth } from "../../context/AuthContext";
 
 function Clientes() {
@@ -48,6 +49,8 @@ function Clientes() {
             setCarregando(false);
         }
     }
+
+    useAtualizacaoTempoReal(["clientes"], carregarClientes);
 
     useEffect(() => {
         carregarClientes();

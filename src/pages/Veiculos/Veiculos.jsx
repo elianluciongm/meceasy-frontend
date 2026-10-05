@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import api from "../../services/api";
+import { useAtualizacaoTempoReal } from "../../services/adminRealtime";
 import { useAuth } from "../../context/AuthContext";
 
 function Veiculos() {
@@ -59,6 +60,8 @@ function Veiculos() {
     }
   }
 
+  useAtualizacaoTempoReal(["veiculos", "vinculos", "clientes"], carregarDados);
+
   useEffect(() => {
     carregarDados();
   }, []);
@@ -90,24 +93,18 @@ function Veiculos() {
     setModalAberto(true);
   }
 
-  function buscarVinculoDoVeiculo(veiculoId) {
-    return vinculos.find((vinculo) => Number(vinculo.veiculo_id) === Number(veiculoId));
+  function buscarVinculoAtivo(veiculoId) {
+    return vinculos.find((vinculo) => Number(vinculo.veiculo_id) === Number(veiculoId) && !vinculo.data_fim);
   }
 
   function buscarClienteDoVeiculo(veiculoId) {
-    const vinculo = buscarVinculoDoVeiculo(veiculoId);
-
+    const vinculo = buscarVinculoAtivo(veiculoId);
     if (!vinculo) return null;
-
-    if (vinculo.cliente) {
-      return vinculo.cliente;
-    }
-
-    return clientes.find((cliente) => Number(cliente.id) === Number(vinculo.cliente_id));
+    return vinculo.cliente || clientes.find((cliente) => Number(cliente.id) === Number(vinculo.cliente_id));
   }
 
   function abrirModalEditarVeiculo(veiculo) {
-    const vinculo = buscarVinculoDoVeiculo(veiculo.id);
+    const vinculo = buscarVinculoAtivo(veiculo.id);
 
     setVeiculoEditando(veiculo);
     setErro("");
@@ -179,10 +176,6 @@ function Veiculos() {
     });
   }
 
-  function dataHoje() {
-    return new Date().toISOString().split("T")[0];
-  }
-
   function pegarIdVeiculoCriado(response) {
     const data = response.data;
 
@@ -196,20 +189,10 @@ function Veiculos() {
   }
 
   async function salvarVinculoClienteVeiculo(veiculoId) {
-    const vinculoExistente = buscarVinculoDoVeiculo(veiculoId);
-
-    const dadosVinculo = {
+    // O backend encerra o vínculo antigo e cria o novo na mesma transação (RF06).
+    await api.put(`/veiculo-cliente/transferir/${veiculoId}`, {
       cliente_id: Number(form.cliente_id),
-      veiculo_id: Number(veiculoId),
-      data_inicio: dataHoje(),
-      data_fim: null,
-    };
-
-    if (vinculoExistente) {
-      await api.put(`/veiculo-cliente/${vinculoExistente.id}`, dadosVinculo);
-    } else {
-      await api.post("/veiculo-cliente", dadosVinculo);
-    }
+    });
   }
 
   async function handleSubmit(e) {
@@ -270,12 +253,7 @@ function Veiculos() {
       setErro("");
       setSucesso("");
 
-      const vinculo = buscarVinculoDoVeiculo(id);
-
-      if (vinculo) {
-        await api.delete(`/veiculo-cliente/${vinculo.id}`);
-      }
-
+      // O backend valida as OS e remove os vínculos na mesma transação.
       await api.delete(`/veiculos/${id}`);
 
       setSucesso("Veículo excluído com sucesso.");
@@ -501,6 +479,27 @@ function Veiculos() {
                 <div className="col-md-6"><strong>Observações</strong><div>{veiculoVisualizando.observacoes || "-"}</div></div>
               </div>
 
+              <hr />
+              <h6 className="fw-bold">Histórico de posse</h6>
+              <div className="table-responsive mb-3">
+                <table className="table table-sm align-middle">
+                  <thead><tr><th>Cliente</th><th>Início</th><th>Fim</th></tr></thead>
+                  <tbody>
+                    {vinculos.filter((v) => Number(v.veiculo_id) === Number(veiculoVisualizando.id)).length === 0 ? (
+                      <tr><td colSpan={3}>Nenhum vínculo cadastrado.</td></tr>
+                    ) : vinculos
+                      .filter((v) => Number(v.veiculo_id) === Number(veiculoVisualizando.id))
+                      .sort((a, b) => Number(b.id) - Number(a.id))
+                      .map((v) => (
+                        <tr key={v.id}>
+                          <td>{v.cliente?.nome || clientes.find((c) => Number(c.id) === Number(v.cliente_id))?.nome || "-"}</td>
+                          <td>{v.data_inicio || "-"}</td>
+                          <td>{v.data_fim || "Atual"}</td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
               <hr />
               <h6 className="fw-bold">Ordens de serviço vinculadas</h6>
               {erroDetalhes && <div className="alert alert-warning">{erroDetalhes}</div>}
