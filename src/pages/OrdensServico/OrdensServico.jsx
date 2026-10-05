@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import api from "../../services/api";
+import { normalizarTelefoneWhatsApp, montarLinkWhatsApp } from "../../services/whatsapp";
 import { useAtualizacaoTempoReal } from "../../services/adminRealtime";
 import { useAuth } from "../../context/AuthContext";
 
@@ -31,6 +32,8 @@ function OrdensServico() {
     const [salvandoRapido, setSalvandoRapido] = useState(false);
     const [erro, setErro] = useState("");
     const [sucesso, setSucesso] = useState("");
+    const [compartilhandoPdf, setCompartilhandoPdf] = useState(false);
+    const [linkWhatsAppManual, setLinkWhatsAppManual] = useState("");
 
     const [modalAberto, setModalAberto] = useState(false);
     const [modalVisualizar, setModalVisualizar] = useState(false);
@@ -155,6 +158,7 @@ function OrdensServico() {
         setOrdemVisualizando(ordem);
         setModalVisualizar(true);
         setErro("");
+        setLinkWhatsAppManual("");
         await carregarFotosVistoria(ordem.id);
     }
 
@@ -299,10 +303,18 @@ function OrdensServico() {
         finally { setSalvandoRapido(false); }
     }
 
-    function formatarTelefoneWhatsApp(telefone) {
-        let numero = String(telefone || "").replace(/\D/g, "");
-        if (numero.length === 10 || numero.length === 11) numero = `55${numero}`;
-        return numero;
+    function dispositivoMovel() {
+        return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
+    }
+
+    function exibirMensagemNaAba(aba, titulo, mensagem) {
+        if (!aba || aba.closed) return;
+        try {
+            // Texto puro: não inserir nome do cliente, telefone nem HTML não confiável na aba.
+            aba.document.title = titulo;
+            aba.document.body.style.cssText = "font: 16px system-ui, sans-serif; padding: 32px; line-height: 1.6";
+            aba.document.body.textContent = mensagem;
+        } catch { /* A aba pode já ter sido fechada ou bloqueada pelo navegador. */ }
     }
 
     async function visualizarPdf(id) {
@@ -326,36 +338,68 @@ function OrdensServico() {
     }
 
     async function enviarPdfWhatsApp(ordem) {
-        const cliente = buscarCliente(ordem); const veiculo = buscarVeiculo(ordem);
-        const telefone = formatarTelefoneWhatsApp(cliente?.telefone);
-        if (!telefone) return setErro("O cliente não possui telefone válido para WhatsApp.");
-        // Abre o WhatsApp só após a API confirmar que o PDF está salvo em storage privado.
+        if (compartilhandoPdf) return;
+        const cliente = buscarCliente(ordem);
+        const veiculo = buscarVeiculo(ordem);
+        const telefone = normalizarTelefoneWhatsApp(cliente?.telefone);
+        if (!telefone) {
+            setErro("O telefone do cliente é inválido para o WhatsApp. Cadastre o número com DDD, por exemplo: 54 99999-9999.");
+            return;
+        }
+
+        // Abrir a aba ainda no clique evita o bloqueio de popups após o await da API.
+        // Se a API falhar, a aba permanece aberta com uma explicação, em vez de piscar e desaparecer.
         const aba = window.open("about:blank", "_blank");
+        exibirMensagemNaAba(aba, "Preparando envio — MecEasy", "Preparando o link seguro do PDF. O WhatsApp será aberto automaticamente quando estiver pronto...");
+        setCompartilhandoPdf(true);
+        setErro("");
+        setSucesso("");
+        setLinkWhatsAppManual("");
         try {
-            setErro("");
             const resposta = await api.post(`/pdf/ordem-servico/${ordem.id}/compartilhar`);
             const url = resposta.data?.url;
-            if (!url) throw new Error("A API não retornou o link do documento.");
+            if (typeof url !== "string" || !url.startsWith("https://")) {
+                throw new Error("A API não retornou um link HTTPS válido para o documento.");
+            }
             const intro = ordem.status === "ENCERRADA"
                 ? "Seu serviço foi encerrado e o veículo está pronto para retirada."
                 : "Segue o documento atualizado da sua ordem de serviço.";
             const mensagem = `Olá, ${cliente?.nome || "cliente"}! ${intro}\n\nVeículo: ${veiculo ? `${veiculo.placa} - ${veiculo.modelo}` : "informado"}.\n\n📄 Consulte ou baixe seu PDF pelo link seguro (válido por 30 dias):\n${url}\n\nObrigado por confiar na nossa oficina!`;
-            const whatsapp = `https://wa.me/${telefone}?text=${encodeURIComponent(mensagem)}`;
-            if (aba) aba.location.replace(whatsapp);
-            else window.location.href = whatsapp;
-            setSucesso("PDF disponibilizado. Confirme o envio da mensagem no WhatsApp.");
+            const whatsapp = montarLinkWhatsApp(telefone, mensagem, { mobile: dispositivoMovel() });
+            setLinkWhatsAppManual(whatsapp); // Alternativa explícita se Opera/Chrome bloquear o redirecionamento.
+            if (aba && !aba.closed) {
+                aba.opener = null;
+                aba.location.replace(whatsapp);
+                setSucesso("O WhatsApp foi aberto. Confira o contato e confirme o envio da mensagem.");
+            } else {
+                setSucesso("PDF preparado! O navegador bloqueou a nova aba. Use o botão 'Abrir WhatsApp' abaixo.");
+            }
         } catch (error) {
-            aba?.close();
-            setErro(error.response?.data?.mensagem || error.message || "Não foi possível preparar o PDF para WhatsApp.");
+            const status = error.response?.status;
+            const detalhe = error.response?.data?.mensagem || error.message || "Falha desconhecida.";
+            const aviso = `Não foi possível preparar o compartilhamento do PDF${status ? ` (HTTP ${status})` : ""}: ${detalhe}`;
+            setErro(aviso);
+            exibirMensagemNaAba(aba, "Falha ao preparar envio — MecEasy", "Não foi possível gerar o link do PDF. Volte à janela do MecEasy e leia a mensagem de erro exibida na ordem de serviço. Nenhuma mensagem foi enviada.");
+        } finally {
+            setCompartilhandoPdf(false);
         }
     }
 
     function avisarConclusao(ordem) {
-        const cliente = buscarCliente(ordem); const veiculo = buscarVeiculo(ordem);
-        const telefone = formatarTelefoneWhatsApp(cliente?.telefone);
-        if (!telefone) return setErro("O cliente não possui telefone válido para WhatsApp.");
+        const cliente = buscarCliente(ordem);
+        const veiculo = buscarVeiculo(ordem);
+        const telefone = normalizarTelefoneWhatsApp(cliente?.telefone);
+        if (!telefone) return setErro("O telefone do cliente é inválido para o WhatsApp. Cadastre-o com DDD.");
         const mensagem = `Olá, ${cliente?.nome || "cliente"}! Seu veículo ${veiculo ? `${veiculo.placa} - ${veiculo.modelo}` : ""} está com o serviço concluído e pronto para retirada.`;
-        window.open(`https://wa.me/${telefone}?text=${encodeURIComponent(mensagem)}`, "_blank");
+        const whatsapp = montarLinkWhatsApp(telefone, mensagem, { mobile: dispositivoMovel() });
+        setLinkWhatsAppManual("");
+        setErro("");
+        const aba = window.open(whatsapp, "_blank");
+        if (aba) aba.opener = null;
+        else {
+            setLinkWhatsAppManual(whatsapp);
+            setErro("O navegador bloqueou o WhatsApp. Use o link de abertura manual abaixo.");
+        }
     }
 
     function handleSelecionarFotos(e) {
@@ -497,7 +541,8 @@ function OrdensServico() {
                 <div><h1>Ordens de Serviço</h1><p>Acompanhe claramente orçamento, execução, conclusão e histórico de cada atendimento.</p></div>
                 <button className="btn btn-primary" onClick={abrirNova}><i className="bi bi-plus-lg me-2"></i>Nova ordem</button>
             </div>
-            {erro && !modalAberto && !modalVisualizar && <div className="alert alert-danger">{erro}</div>}
+            {erro && !modalAberto && !modalVisualizar && <div className="alert alert-danger" role="alert">{erro}</div>}
+            {linkWhatsAppManual && !modalVisualizar && <div className="alert alert-info" role="status"><a href={linkWhatsAppManual} target="_blank" rel="noopener noreferrer" className="btn btn-sm btn-success"><i className="bi bi-whatsapp me-1"></i>Abrir WhatsApp</a></div>}
             {sucesso && <div className="alert alert-success">{sucesso}</div>}
 
             <div className="metric-card mb-4">
@@ -519,6 +564,8 @@ function OrdensServico() {
             {modalVisualizar && ordemVisualizando && (
                 <div className="modal-overlay"><div className="modal-box modal-box-xl">
                     <div className="modal-header-custom"><div><h5>Visualizar OS #{ordemVisualizando.id}</h5><p>Consulta completa, sem alterar os dados da ordem.</p></div><button className="modal-close" onClick={() => { setModalVisualizar(false); setOrdemVisualizando(null); }}><i className="bi bi-x-lg"></i></button></div>
+                    {erro && <div className="alert alert-danger mx-3 mt-3 mb-0" role="alert">{erro}</div>}
+                    {linkWhatsAppManual && <div className="alert alert-info mx-3 mt-3 mb-0" role="status">Mensagem preparada. Caso a nova aba não tenha aberto, <a href={linkWhatsAppManual} target="_blank" rel="noopener noreferrer" className="btn btn-sm btn-success ms-2"><i className="bi bi-whatsapp me-1"></i>Abrir WhatsApp</a></div>}
                     <div className="modal-form-area">
                         <div className="os-view-header">
                             <div><span>Etapa da OS</span><strong className={`os-stage-badge ${obterEtapa(ordemVisualizando).classe}`}>{obterEtapa(ordemVisualizando).titulo}</strong></div>
@@ -553,7 +600,7 @@ function OrdensServico() {
 
                         <hr /><h6 className="fw-bold">Histórico da OS</h6>{logsVisualizacao.length === 0 ? <p className="text-muted small">Nenhum log.</p> : <div className="table-responsive"><table className="table table-sm"><thead><tr><th>Data</th><th>Ação</th><th>Responsável</th></tr></thead><tbody>{logsVisualizacao.map((log) => <tr key={log.id}><td className="text-nowrap">{new Date(log.data).toLocaleString("pt-BR")}</td><td>{log.acao}</td><td>{log.usuario?.nome || "Cliente / sistema"}</td></tr>)}</tbody></table></div>}
                     </div>
-                    <div className="modal-actions"><button className="btn btn-outline-secondary" onClick={() => setModalVisualizar(false)}>Fechar</button><button className="btn btn-outline-dark" onClick={() => visualizarPdf(ordemVisualizando.id)}><i className="bi bi-file-earmark-pdf"></i>PDF</button><button className="btn btn-outline-success" onClick={() => enviarPdfWhatsApp(ordemVisualizando)}><i className="bi bi-whatsapp"></i>Enviar</button>{!["ENCERRADA", "CANCELADA"].includes(ordemVisualizando.status) && <button className="btn btn-primary" onClick={() => { setModalVisualizar(false); abrirEditar(ordemVisualizando); }}>Editar OS</button>}</div>
+                    <div className="modal-actions"><button className="btn btn-outline-secondary" onClick={() => setModalVisualizar(false)}>Fechar</button><button className="btn btn-outline-dark" onClick={() => visualizarPdf(ordemVisualizando.id)}><i className="bi bi-file-earmark-pdf"></i>PDF</button><button className="btn btn-outline-success" onClick={() => enviarPdfWhatsApp(ordemVisualizando)} disabled={compartilhandoPdf}><i className="bi bi-whatsapp"></i>{compartilhandoPdf ? "Preparando PDF..." : "Enviar"}</button>{!["ENCERRADA", "CANCELADA"].includes(ordemVisualizando.status) && <button className="btn btn-primary" onClick={() => { setModalVisualizar(false); abrirEditar(ordemVisualizando); }}>Editar OS</button>}</div>
                 </div></div>
             )}
 
