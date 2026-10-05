@@ -52,7 +52,6 @@ function OrdensServico() {
     const [fotoInputKey, setFotoInputKey] = useState(Date.now());
     const [fotosVistoria, setFotosVistoria] = useState([]);
     const [carregandoFotos, setCarregandoFotos] = useState(false);
-    const [comprimindoFotos, setComprimindoFotos] = useState(false);
 
     const [filtros, setFiltros] = useState({ cliente: "", veiculo: "", etapa: "", status_orcamento: "", solicitado: "" });
 
@@ -306,15 +305,49 @@ function OrdensServico() {
         return numero;
     }
 
-    function gerarLinkPdf(id) { return `${api.defaults.baseURL || "https://api.meceasy.com.br"}/pdf/ordem-servico/${id}`; }
-    function visualizarPdf(id) { window.open(gerarLinkPdf(id), "_blank"); }
+    async function visualizarPdf(id) {
+        // Abre a aba no clique do usuário (antes do await) para evitar bloqueio de popup.
+        const aba = window.open("about:blank", "_blank");
+        try {
+            const resposta = await api.get(`/pdf/ordem-servico/${id}`, { responseType: "blob" });
+            const url = URL.createObjectURL(new Blob([resposta.data], { type: "application/pdf" }));
+            if (aba) aba.location.replace(url);
+            else {
+                const link = document.createElement("a");
+                link.href = url; link.download = `ordem-servico-${id}.pdf`;
+                document.body.appendChild(link); link.click(); link.remove();
+                setSucesso("O navegador bloqueou a nova aba; o PDF foi disponibilizado para download.");
+            }
+            window.setTimeout(() => URL.revokeObjectURL(url), 5 * 60 * 1000);
+        } catch (error) {
+            aba?.close();
+            setErro(error.response?.data?.mensagem || "Não foi possível abrir o PDF da ordem de serviço.");
+        }
+    }
 
-    function enviarPdfWhatsApp(ordem) {
+    async function enviarPdfWhatsApp(ordem) {
         const cliente = buscarCliente(ordem); const veiculo = buscarVeiculo(ordem);
         const telefone = formatarTelefoneWhatsApp(cliente?.telefone);
         if (!telefone) return setErro("O cliente não possui telefone válido para WhatsApp.");
-        const mensagem = `Olá, ${cliente?.nome || "cliente"}! Segue o PDF da ordem de serviço do veículo ${veiculo ? `${veiculo.placa} - ${veiculo.modelo}` : "informado"}.\n\n${gerarLinkPdf(ordem.id)}`;
-        window.open(`https://wa.me/${telefone}?text=${encodeURIComponent(mensagem)}`, "_blank");
+        // Abre o WhatsApp só após a API confirmar que o PDF está salvo em storage privado.
+        const aba = window.open("about:blank", "_blank");
+        try {
+            setErro("");
+            const resposta = await api.post(`/pdf/ordem-servico/${ordem.id}/compartilhar`);
+            const url = resposta.data?.url;
+            if (!url) throw new Error("A API não retornou o link do documento.");
+            const intro = ordem.status === "ENCERRADA"
+                ? "Seu serviço foi encerrado e o veículo está pronto para retirada."
+                : "Segue o documento atualizado da sua ordem de serviço.";
+            const mensagem = `Olá, ${cliente?.nome || "cliente"}! ${intro}\n\nVeículo: ${veiculo ? `${veiculo.placa} - ${veiculo.modelo}` : "informado"}.\n\n📄 Consulte ou baixe seu PDF pelo link seguro (válido por 30 dias):\n${url}\n\nObrigado por confiar na nossa oficina!`;
+            const whatsapp = `https://wa.me/${telefone}?text=${encodeURIComponent(mensagem)}`;
+            if (aba) aba.location.replace(whatsapp);
+            else window.location.href = whatsapp;
+            setSucesso("PDF disponibilizado. Confirme o envio da mensagem no WhatsApp.");
+        } catch (error) {
+            aba?.close();
+            setErro(error.response?.data?.mensagem || error.message || "Não foi possível preparar o PDF para WhatsApp.");
+        }
     }
 
     function avisarConclusao(ordem) {
@@ -325,47 +358,17 @@ function OrdensServico() {
         window.open(`https://wa.me/${telefone}?text=${encodeURIComponent(mensagem)}`, "_blank");
     }
 
-    function carregarImagem(file) {
-        return new Promise((resolve, reject) => {
-            const url = URL.createObjectURL(file);
-            const img = new Image();
-            img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
-            img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Não foi possível processar a imagem.")); };
-            img.src = url;
-        });
-    }
-
-    async function comprimirImagem(file) {
-        if (!["image/jpeg", "image/jpg", "image/png", "image/webp"].includes(file.type)) return file;
-        const img = await carregarImagem(file);
-        const maxDimensao = 2200;
-        const escala = Math.min(1, maxDimensao / Math.max(img.naturalWidth, img.naturalHeight));
-        const largura = Math.max(1, Math.round(img.naturalWidth * escala));
-        const altura = Math.max(1, Math.round(img.naturalHeight * escala));
-        const canvas = document.createElement("canvas");
-        canvas.width = largura; canvas.height = altura;
-        const ctx = canvas.getContext("2d");
-        ctx.drawImage(img, 0, 0, largura, altura);
-        const tipoSaida = file.type === "image/png" ? "image/webp" : file.type === "image/webp" ? "image/webp" : "image/jpeg";
-        const blob = await new Promise((resolve) => canvas.toBlob(resolve, tipoSaida, 0.9));
-        if (!blob || blob.size >= file.size) return file;
-        const extensao = tipoSaida === "image/webp" ? "webp" : "jpg";
-        const nomeBase = file.name.replace(/\.[^.]+$/, "");
-        return new File([blob], `${nomeBase}.${extensao}`, { type: tipoSaida, lastModified: Date.now() });
-    }
-
-    async function handleSelecionarFotos(e) {
-        const arquivos = Array.from(e.target.files || []).filter((a) => a.type.startsWith("image/"));
-        if (!arquivos.length) return;
-        try {
-            setComprimindoFotos(true);
-            const processadas = await Promise.all(arquivos.map(async (original) => {
-                const comprimida = await comprimirImagem(original);
-                return { file: comprimida, tamanhoOriginal: original.size };
-            }));
-            setFotosPendentes((atual) => [...atual, ...processadas]);
-        } catch (error) { setErro(error.message || "Erro ao preparar imagens da vistoria."); }
-        finally { setComprimindoFotos(false); setFotoInputKey(Date.now()); }
+    function handleSelecionarFotos(e) {
+        const arquivos = Array.from(e.target.files || []);
+        const tipos = ["image/jpeg", "image/png", "image/webp"];
+        if (arquivos.some((f) => !tipos.includes(f.type) || f.size > 15 * 1024 * 1024)) {
+            setErro("Utilize fotos JPG, PNG ou WebP com até 15 MB cada.");
+            setFotoInputKey(Date.now());
+            return;
+        }
+        // Envia original inalterado para evidência; backend gera a versão WebP para visualização.
+        setFotosPendentes((atual) => [...atual, ...arquivos.map((file) => ({ file, tamanhoOriginal: file.size }))]);
+        setFotoInputKey(Date.now());
     }
 
     async function enviarFotosDaOrdem(ordemId) {
@@ -615,12 +618,12 @@ function OrdensServico() {
 
                             <div className="col-12"><hr /><div className="os-subsection-title"><div><h6>Vistoria de chegada</h6><p>Registre visualmente como o veículo chegou à oficina. Essas imagens protegem cliente e oficina em caso de dúvida sobre riscos, avarias ou estado anterior do veículo.</p></div></div></div>
                             <div className="col-12"><div className="alert alert-info mb-3"><i className="bi bi-shield-check me-2"></i><strong>Registro permanente:</strong> depois que uma foto da vistoria é salva, ela não pode ser excluída ou substituída. Novas fotos podem ser adicionadas para complementar o registro.</div></div>
-                            <div className="col-12"><label className="form-label">Adicionar imagens</label><input key={fotoInputKey} type="file" accept="image/jpeg,image/png,image/webp" multiple className="form-control" onChange={handleSelecionarFotos} disabled={comprimindoFotos} />{comprimindoFotos && <div className="small text-muted mt-2"><i className="bi bi-images me-1"></i>Otimizando imagens antes do envio...</div>}{fotosPendentes.length > 0 && <div className="small text-muted mt-2">{fotosPendentes.length} nova(s) foto(s) pronta(s). Tamanho: {fotosPendentes.reduce((s, i) => s + i.file.size, 0) < fotosPendentes.reduce((s, i) => s + i.tamanhoOriginal, 0) ? `${(fotosPendentes.reduce((s, i) => s + i.tamanhoOriginal, 0) / 1024 / 1024).toFixed(1)} MB → ${(fotosPendentes.reduce((s, i) => s + i.file.size, 0) / 1024 / 1024).toFixed(1)} MB` : `${(fotosPendentes.reduce((s, i) => s + i.file.size, 0) / 1024 / 1024).toFixed(1)} MB`}. A otimização reduz resolução excessiva e mantém qualidade visual alta.</div>}</div>
+                            <div className="col-12"><label className="form-label">Adicionar imagens</label><input key={fotoInputKey} type="file" accept="image/jpeg,image/png,image/webp" multiple className="form-control" onChange={handleSelecionarFotos} />{fotosPendentes.length > 0 && <div className="small text-muted mt-2">{fotosPendentes.length} nova(s) foto(s) pronta(s) ({(fotosPendentes.reduce((total, item) => total + item.file.size, 0) / 1024 / 1024).toFixed(1)} MB). O original será preservado e a visualização será otimizada na VPS.</div>}</div>
                             {ordemEditando && <div className="col-12">{carregandoFotos ? <p>Carregando fotos...</p> : fotosVistoria.length === 0 ? <p className="text-muted small">Nenhuma foto cadastrada.</p> : <div className="os-vistoria-preview-grid">{fotosVistoria.map((foto) => <div className="os-vistoria-preview-card" key={foto.id}><a href={montarUrlFoto(foto.caminho_arquivo)} target="_blank" rel="noreferrer"><img src={montarUrlFoto(foto.caminho_arquivo)} alt="Vistoria" /></a></div>)}</div>}</div>}
 
                             {ordemEditando && <div className="col-12"><hr /><h6 className="fw-bold">Histórico da OS</h6>{logsEdicao.length === 0 ? <p className="text-muted small">Nenhum log registrado para esta OS.</p> : <div className="table-responsive"><table className="table table-sm"><thead><tr><th>Data</th><th>Ação</th><th>Responsável</th></tr></thead><tbody>{logsEdicao.map((log) => <tr key={log.id}><td className="text-nowrap">{new Date(log.data).toLocaleString("pt-BR")}</td><td>{log.acao}</td><td>{log.usuario?.nome || "Cliente / sistema"}</td></tr>)}</tbody></table></div>}</div>}
                         </div>
-                        <div className="modal-actions"><button type="button" className="btn btn-outline-secondary" onClick={fecharModal}>Cancelar</button><button type="submit" className="btn btn-primary" disabled={salvando || comprimindoFotos}>{salvando ? "Salvando..." : "Salvar OS"}</button></div>
+                        <div className="modal-actions"><button type="button" className="btn btn-outline-secondary" onClick={fecharModal}>Cancelar</button><button type="submit" className="btn btn-primary" disabled={salvando}>{salvando ? "Salvando..." : "Salvar OS"}</button></div>
                     </form>
                 </div></div>
             )}
