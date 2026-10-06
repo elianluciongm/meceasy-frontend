@@ -201,11 +201,11 @@ function Pecas() {
                             <tbody>
                                 {filtradas.map((peca) => (
                                     <tr key={peca.id}>
-                                        <td>{peca.id}</td><td><strong>{peca.nome}</strong></td><td>{peca.quantidade}</td><td>{badgeEstoque(peca.quantidade)}</td>
+                                        <td>{peca.id}</td><td>{peca.nome}</td><td>{peca.quantidade}</td><td>{badgeEstoque(peca.quantidade)}</td>
                                         <td className="text-end">
-                                            {podeMovimentar && <button className="btn btn-sm btn-success me-2" onClick={() => abrirMovimentacao(peca)}><i className="bi bi-arrow-left-right"></i>Movimentar</button>}
-                                            <button className="btn btn-sm btn-outline-secondary me-2" onClick={() => abrirHistorico(peca)}>Histórico</button>
-                                            {podeGerenciar && <><button className="btn btn-sm btn-outline-primary me-2" onClick={() => abrirEditar(peca)}>Editar</button><button className="btn btn-sm btn-outline-danger" onClick={() => excluirPeca(peca.id)}>Excluir</button></>}
+                                            {podeMovimentar && <button className="btn btn-sm btn-success me-2" onClick={() => abrirMovimentacao(peca)}><i className="bi bi-arrow-left-right me-1"></i>Movimentar</button>}
+                                            <button className="btn btn-sm btn-outline-secondary me-2" onClick={() => abrirHistorico(peca)}><i className="bi bi-clock-history me-1"></i>Histórico</button>
+                                            {podeGerenciar && <><button className="btn btn-sm btn-outline-primary me-2" onClick={() => abrirEditar(peca)}><i className="bi bi-pencil-square me-1"></i>Editar</button><button className="btn btn-sm btn-outline-danger" onClick={() => excluirPeca(peca.id)}><i className="bi bi-trash me-1"></i>Excluir</button></>}
                                         </td>
                                     </tr>
                                 ))}

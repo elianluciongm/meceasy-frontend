@@ -147,7 +147,7 @@ function Servicos() {
                                 {filtrados.map((s) => (
                                     <tr key={s.id}>
                                         <td>{s.id}</td><td>{s.descricao}</td><td>{moeda(s.valor_base)}</td><td>{s.tempo_estimado || "-"}</td>
-                                        {podeGerenciar && <td className="text-end"><button className="btn btn-sm btn-outline-primary me-2" onClick={() => editar(s)}>Editar</button><button className="btn btn-sm btn-outline-danger" onClick={() => excluir(s.id)}>Excluir</button></td>}
+                                        {podeGerenciar && <td className="text-end"><button className="btn btn-sm btn-outline-primary me-2" onClick={() => editar(s)}><i className="bi bi-pencil-square me-1"></i>Editar</button><button className="btn btn-sm btn-outline-danger" onClick={() => excluir(s.id)}><i className="bi bi-trash me-1"></i>Excluir</button></td>}
                                     </tr>
                                 ))}
                             </tbody>
