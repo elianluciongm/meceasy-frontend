@@ -3011,6 +3011,180 @@ textarea.form-control {
     }
 }
 
+@media (max-width: 600px) {
+    /* Login administrativo: composição própria para celulares.
+       A versão desktop permanece definida pelas regras base acima. */
+    .login-page {
+        min-height: 100svh;
+        padding: 20px 12px;
+        align-items: center;
+        background:
+            radial-gradient(circle at -8% -2%, rgba(14, 105, 202, 0.42), transparent 34%),
+            radial-gradient(circle at 108% 104%, rgba(3, 91, 184, 0.34), transparent 32%),
+            var(--color-ink);
+    }
+
+    .login-background-shape {
+        opacity: 0.22;
+        filter: blur(18px);
+    }
+
+    .shape-one {
+        width: 280px;
+        height: 280px;
+        top: -130px;
+        right: -125px;
+    }
+
+    .shape-two {
+        width: 230px;
+        height: 230px;
+        bottom: -105px;
+        left: -115px;
+    }
+
+    .login-wrapper {
+        width: min(100%, 430px);
+        max-width: 430px;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 24px;
+        background: transparent;
+        border: 0;
+        border-radius: 0;
+        backdrop-filter: none;
+        box-shadow: none;
+        overflow: visible;
+        animation: none;
+    }
+
+    .login-info {
+        padding: 0;
+        background: transparent;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .login-info h1,
+    .login-info p,
+    .login-features {
+        display: none;
+    }
+
+    .login-logo-box {
+        width: 108px;
+        margin: 0;
+        justify-content: center;
+    }
+
+    .login-logo {
+        width: 108px;
+    }
+
+    .login-card {
+        width: 100%;
+        padding: 32px clamp(24px, 7vw, 32px) 26px;
+        border-radius: 24px;
+        justify-content: flex-start;
+        box-shadow: 0 24px 64px rgba(1, 17, 31, 0.32);
+    }
+
+    .login-card-header {
+        margin-bottom: 24px;
+        text-align: center;
+    }
+
+    .login-badge {
+        margin-bottom: 18px;
+        padding: 7px 13px;
+    }
+
+    .login-card h2 {
+        font-size: 26px;
+        letter-spacing: -0.45px;
+    }
+
+    .login-card-header p {
+        display: none;
+    }
+
+    .login-field {
+        margin-bottom: 14px;
+    }
+
+    .login-field label {
+        display: none;
+    }
+
+    .login-input-group {
+        height: 54px;
+        padding: 0 16px;
+        border-radius: 14px;
+        background: #fbfcfe;
+    }
+
+    .login-input-group:focus-within {
+        border-color: #8eb9e3;
+        background: #fff;
+        box-shadow: 0 0 0 3px rgba(4, 92, 180, 0.1);
+    }
+
+    .login-input-group i {
+        font-size: 18px;
+        margin-right: 11px;
+    }
+
+    .login-input-group input {
+        font-size: 15px;
+    }
+
+    .login-password-toggle {
+        width: 36px;
+        height: 36px;
+    }
+
+    .login-button {
+        height: 54px;
+        margin-top: 4px;
+        border-radius: 14px;
+        font-size: 15px;
+    }
+
+    .login-footer-text {
+        margin-top: 22px;
+        padding-top: 20px;
+        font-size: 12px;
+        line-height: 1.4;
+        text-align: center;
+    }
+}
+
+@media (max-width: 380px) {
+    .login-page {
+        padding-inline: 10px;
+    }
+
+    .login-wrapper {
+        gap: 18px;
+    }
+
+    .login-logo-box,
+    .login-logo {
+        width: 94px;
+    }
+
+    .login-card {
+        padding: 28px 22px 22px;
+        border-radius: 22px;
+    }
+
+    .login-card h2 {
+        font-size: 24px;
+    }
+}
+
 @media (max-width: 768px) {
 
     .cliente-welcome-card,
