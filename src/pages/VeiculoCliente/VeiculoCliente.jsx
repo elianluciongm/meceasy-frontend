@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import api from "../../services/api";
+import { confirmarExclusao } from "../../services/confirmacao";
 
 function VeiculoCliente() {
     const [vinculos, setVinculos] = useState([]);
@@ -117,7 +118,10 @@ function VeiculoCliente() {
     }
 
     async function deletarVinculo(id) {
-        const confirmar = window.confirm("Deseja realmente excluir este vínculo?");
+        const confirmar = await confirmarExclusao({
+            titulo: "Excluir vínculo?",
+            mensagem: "Confirme a remoção deste vínculo entre cliente e veículo.",
+        });
 
         if (!confirmar) return;
 

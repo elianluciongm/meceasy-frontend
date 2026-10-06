@@ -1,10 +1,13 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import api from "../../services/api";
 import { useAtualizacaoTempoReal } from "../../services/adminRealtime";
 import { useAuth } from "../../context/AuthContext";
+import { confirmarExclusao } from "../../services/confirmacao";
 
 function Clientes() {
     const { usuario } = useAuth();
+    const navigate = useNavigate();
     const podeExcluir = ["ADMINISTRADOR", "GERENTE"].includes(usuario?.perfil);
 
     const [clientes, setClientes] = useState([]);
@@ -201,7 +204,10 @@ function Clientes() {
     }
 
     async function deletarCliente(id) {
-        const confirmar = window.confirm("Deseja realmente excluir este cliente?");
+        const confirmar = await confirmarExclusao({
+            titulo: "Excluir cliente?",
+            mensagem: "O cliente será removido se não possuir histórico que precise ser preservado.",
+        });
 
         if (!confirmar) return;
 
@@ -216,6 +222,11 @@ function Clientes() {
         } catch (error) {
             setErro(error.response?.data?.mensagem || "Erro ao excluir cliente.");
         }
+    }
+
+    function abrirOrdemVinculada(ordemId) {
+        setModalVisualizar(false);
+        navigate("/ordens-servico", { state: { abrirOsId: Number(ordemId) } });
     }
 
     const clientesFiltrados = clientes.filter((cliente) => {
@@ -457,7 +468,7 @@ function Clientes() {
                                     ) : (
                                         <div className="table-responsive">
                                             <table className="table table-sm align-middle">
-                                                <thead><tr><th>OS</th><th>Veículo</th><th>Solicitação</th><th>Status</th></tr></thead>
+                                                <thead><tr><th>OS</th><th>Veículo</th><th>Solicitação</th><th>Status</th><th className="text-end">Ação</th></tr></thead>
                                                 <tbody>
                                                     {ordensCliente.map((ordem) => (
                                                         <tr key={ordem.id}>
@@ -465,6 +476,15 @@ function Clientes() {
                                                             <td>{ordem.veiculo ? `${ordem.veiculo.placa} - ${ordem.veiculo.modelo}` : "-"}</td>
                                                             <td>{ordem.solicitado}</td>
                                                             <td>{traduzirStatus(ordem.status)}</td>
+                                                            <td className="text-end">
+                                                                <button
+                                                                    className="btn btn-sm btn-outline-primary"
+                                                                    onClick={() => abrirOrdemVinculada(ordem.id)}
+                                                                >
+                                                                    <i className="bi bi-box-arrow-up-right me-1"></i>
+                                                                    Abrir OS
+                                                                </button>
+                                                            </td>
                                                         </tr>
                                                     ))}
                                                 </tbody>

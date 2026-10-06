@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import api from "../../services/api";
 import { useAtualizacaoTempoReal } from "../../services/adminRealtime";
+import { confirmarExclusao } from "../../services/confirmacao";
 
 function Usuarios() {
     const [usuarios, setUsuarios] = useState([]);
@@ -156,7 +157,10 @@ function Usuarios() {
     }
 
     async function deletarUsuario(id) {
-        const confirmar = window.confirm("Deseja realmente excluir este usuário?");
+        const confirmar = await confirmarExclusao({
+            titulo: "Excluir usuário?",
+            mensagem: "Confirme a exclusão deste usuário do sistema.",
+        });
 
         if (!confirmar) return;
 

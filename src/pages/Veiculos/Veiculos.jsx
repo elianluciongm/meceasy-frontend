@@ -1,10 +1,13 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import api from "../../services/api";
 import { useAtualizacaoTempoReal } from "../../services/adminRealtime";
 import { useAuth } from "../../context/AuthContext";
+import { confirmarExclusao } from "../../services/confirmacao";
 
 function Veiculos() {
   const { usuario } = useAuth();
+  const navigate = useNavigate();
   const podeExcluir = ["ADMINISTRADOR", "GERENTE"].includes(usuario?.perfil);
 
   const [veiculos, setVeiculos] = useState([]);
@@ -245,7 +248,10 @@ function Veiculos() {
   }
 
   async function deletarVeiculo(id) {
-    const confirmar = window.confirm("Deseja realmente excluir este veículo?");
+    const confirmar = await confirmarExclusao({
+      titulo: "Excluir veículo?",
+      mensagem: "O veículo será removido se não possuir histórico que precise ser preservado.",
+    });
 
     if (!confirmar) return;
 
@@ -261,6 +267,11 @@ function Veiculos() {
     } catch (error) {
       setErro(error.response?.data?.mensagem || "Erro ao excluir veículo.");
     }
+  }
+
+  function abrirOrdemVinculada(ordemId) {
+    setModalVisualizar(false);
+    navigate("/ordens-servico", { state: { abrirOsId: Number(ordemId) } });
   }
 
   const veiculosFiltrados = veiculos.filter((veiculo) => {
@@ -510,7 +521,7 @@ function Veiculos() {
               ) : (
                 <div className="table-responsive">
                   <table className="table table-sm align-middle">
-                    <thead><tr><th>OS</th><th>Cliente</th><th>Solicitação</th><th>Status</th></tr></thead>
+                    <thead><tr><th>OS</th><th>Cliente</th><th>Solicitação</th><th>Status</th><th className="text-end">Ação</th></tr></thead>
                     <tbody>
                       {ordensVeiculo.map((ordem) => (
                         <tr key={ordem.id}>
@@ -518,6 +529,15 @@ function Veiculos() {
                           <td>{ordem.cliente?.nome || "-"}</td>
                           <td>{ordem.solicitado}</td>
                           <td>{traduzirStatus(ordem.status)}</td>
+                          <td className="text-end">
+                            <button
+                              className="btn btn-sm btn-outline-primary"
+                              onClick={() => abrirOrdemVinculada(ordem.id)}
+                            >
+                              <i className="bi bi-box-arrow-up-right me-1"></i>
+                              Abrir OS
+                            </button>
+                          </td>
                         </tr>
                       ))}
                     </tbody>

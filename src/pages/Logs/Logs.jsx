@@ -101,7 +101,7 @@ function Logs() {
                                 {filtrados.map((log) => (
                                     <tr key={log.id}>
                                         <td className="text-nowrap">{new Date(log.data).toLocaleString("pt-BR")}</td>
-                                        <td><span className={`badge ${log.categoria === "ESTOQUE" ? "bg-info text-dark" : "bg-primary"}`}>{log.categoria === "ESTOQUE" ? "Estoque" : "OS"}</span></td>
+                                        <td><span className={`badge ${log.categoria === "ESTOQUE" ? "bg-info text-dark" : "log-os-badge"}`}>{log.categoria === "ESTOQUE" ? "Estoque" : "OS"}</span></td>
                                         <td>{log.acao}</td>
                                         <td>{log.ordem_servico_id ? `#${log.ordem_servico_id}` : "-"}</td>
                                         <td>{log.usuario?.nome || "Cliente / sistema"}<div className="small text-muted">{log.usuario?.perfil || ""}</div></td>

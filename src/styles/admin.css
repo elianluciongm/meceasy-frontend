@@ -4685,3 +4685,100 @@ textarea.form-control {
         transition: none;
     }
 }
+
+
+/* ==================================================================================
+   AJUSTES DE UI — confirmação, logs e login
+   ================================================================================== */
+.me-confirm-container {
+    z-index: 12000 !important;
+}
+
+.me-confirm-popup {
+    width: min(420px, calc(100vw - 32px)) !important;
+    padding: 24px !important;
+    border: 1px solid var(--color-border) !important;
+    border-radius: 14px !important;
+    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.18) !important;
+}
+
+.me-confirm-title {
+    padding: 0 !important;
+    color: var(--color-text) !important;
+    font-family: var(--font-display) !important;
+    font-size: 19px !important;
+    font-weight: 700 !important;
+    text-align: left !important;
+}
+
+.me-confirm-text {
+    margin: 8px 0 0 !important;
+    padding: 0 !important;
+    color: var(--color-text-muted) !important;
+    font-size: 14px !important;
+    line-height: 1.55 !important;
+    text-align: left !important;
+}
+
+.me-confirm-actions {
+    width: 100% !important;
+    margin: 22px 0 0 !important;
+    padding-top: 18px !important;
+    border-top: 1px solid var(--color-border) !important;
+    justify-content: flex-end !important;
+    gap: 10px !important;
+}
+
+.me-confirm-actions .btn {
+    min-width: 88px;
+}
+
+.log-os-badge {
+    background: var(--success-50) !important;
+    color: var(--success-700) !important;
+    border: 1px solid var(--success-200, #86efac) !important;
+}
+
+/* Login mais limpo: mantém a identidade e evita o foco azul em camadas. */
+.login-wrapper {
+    border-color: rgba(255, 255, 255, 0.08);
+    box-shadow: 0 22px 55px rgba(2, 12, 27, 0.32);
+}
+
+.login-background-shape {
+    opacity: 0.22;
+}
+
+.login-input-group {
+    background: #f8fafc;
+    border-color: #d6dee8;
+    transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.login-input-group:hover {
+    border-color: #b9c6d6;
+}
+
+.login-input-group:focus-within {
+    border-color: #7ca8d6;
+    background: #ffffff;
+    box-shadow: none;
+}
+
+.login-input-group:focus-within > i {
+    color: var(--color-primary);
+}
+
+.login-input-group input:focus,
+.login-input-group input:focus-visible {
+    outline: none !important;
+    box-shadow: none !important;
+}
+
+.login-button {
+    box-shadow: 0 8px 18px rgba(4, 92, 180, 0.18);
+}
+
+.login-button:hover {
+    box-shadow: 0 10px 22px rgba(4, 84, 164, 0.24);
+}

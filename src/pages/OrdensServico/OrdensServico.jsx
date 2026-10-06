@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import api from "../../services/api";
 import { normalizarTelefoneWhatsApp, montarLinkWhatsApp } from "../../services/whatsapp";
 import { useAtualizacaoTempoReal } from "../../services/adminRealtime";
 import { useAuth } from "../../context/AuthContext";
+import { confirmarExclusao } from "../../services/confirmacao";
 
 const FORM_INICIAL = {
     cliente_id: "",
@@ -19,6 +21,8 @@ const SERVICO_INICIAL = { tipo: "CATALOGO", servico_id: "", descricao_manual: ""
 
 function OrdensServico() {
     const { usuario } = useAuth();
+    const location = useLocation();
+    const navigate = useNavigate();
     const podeExcluir = ["ADMINISTRADOR", "GERENTE"].includes(usuario?.perfil);
 
     const [ordens, setOrdens] = useState([]);
@@ -89,6 +93,20 @@ function OrdensServico() {
     useAtualizacaoTempoReal(["ordens-servico", "clientes", "veiculos", "vinculos", "pecas", "servicos"], carregarDados);
 
     useEffect(() => { carregarDados(); }, []);
+
+    useEffect(() => {
+        const osId = Number(location.state?.abrirOsId);
+        if (!osId || carregando || ordens.length === 0) return;
+
+        const ordem = ordens.find((item) => Number(item.id) === osId);
+        if (ordem) {
+            abrirVisualizar(ordem);
+        } else {
+            setErro("A ordem de serviço vinculada não foi encontrada.");
+        }
+
+        navigate(location.pathname, { replace: true, state: null });
+    }, [location.state?.abrirOsId, location.pathname, carregando, ordens, navigate]);
 
     function limparFormulario() {
         setForm(FORM_INICIAL);
@@ -486,7 +504,11 @@ function OrdensServico() {
     }
 
     async function deletarOrdem(id) {
-        if (!window.confirm("Deseja realmente excluir esta ordem pendente? As peças do estoque retornarão ao estoque.")) return;
+        const confirmar = await confirmarExclusao({
+            titulo: "Excluir ordem de serviço?",
+            mensagem: "A OS pendente será excluída e as peças reservadas retornarão ao estoque.",
+        });
+        if (!confirmar) return;
         try { await api.delete(`/ordens-servico/${id}`); setSucesso("OS excluída e estoque restaurado."); await carregarDados(); }
         catch (error) { setErro(error.response?.data?.mensagem || "Erro ao excluir OS."); }
     }

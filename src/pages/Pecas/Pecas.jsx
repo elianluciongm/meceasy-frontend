@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import api from "../../services/api";
 import { useAtualizacaoTempoReal } from "../../services/adminRealtime";
 import { useAuth } from "../../context/AuthContext";
+import { confirmarExclusao } from "../../services/confirmacao";
 
 function Pecas() {
     const { usuario } = useAuth();
@@ -93,7 +94,11 @@ function Pecas() {
     }
 
     async function excluirPeca(id) {
-        if (!window.confirm("Deseja realmente excluir esta peça?")) return;
+        const confirmar = await confirmarExclusao({
+            titulo: "Excluir peça?",
+            mensagem: "Confirme a exclusão desta peça do catálogo de estoque.",
+        });
+        if (!confirmar) return;
         try {
             setErro("");
             await api.delete(`/pecas/${id}`);
