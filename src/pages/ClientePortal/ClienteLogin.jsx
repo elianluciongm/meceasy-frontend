@@ -38,7 +38,9 @@ function ClienteLogin() {
         } catch (error) {
             setErro(
                 error.response?.data?.mensagem ||
-                "Não foi possível enviar o código de verificação."
+                (error.response?.status === 404
+                    ? "CPF/CNPJ não cadastrado no sistema."
+                    : "Não foi possível enviar o código de verificação.")
             );
         } finally {
             setCarregando(false);
@@ -101,13 +103,6 @@ function ClienteLogin() {
         } finally {
             setReenviando(false);
         }
-    }
-
-    function voltarParaDocumento() {
-        setEtapa("DOCUMENTO");
-        setCodigo("");
-        setErro("");
-        setSucesso("");
     }
 
     return (
@@ -273,14 +268,6 @@ function ClienteLogin() {
                                     disabled={reenviando}
                                 >
                                     {reenviando ? "Enviando..." : "Reenviar código"}
-                                </button>
-
-                                <button
-                                    type="button"
-                                    className="btn btn-link p-0 text-secondary"
-                                    onClick={voltarParaDocumento}
-                                >
-                                    Alterar CPF/CNPJ
                                 </button>
                             </div>
                         </form>
