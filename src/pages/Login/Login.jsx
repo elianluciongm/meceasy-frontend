@@ -38,6 +38,9 @@ function Login() {
                 <div className="login-info">
                     <div className="login-logo-box">
                         <img src={logo} alt="MecEasy" className="login-logo" />
+                        <span className="login-mobile-brand" aria-hidden="true">
+                            <span>Mec</span>Easy
+                        </span>
                     </div>
 
                     <h1>Gestão de oficina simples, rápida e profissional.</h1>
@@ -113,7 +116,10 @@ function Login() {
                                 <button
                                     type="button"
                                     className="login-password-toggle"
-                                    onClick={() => setMostrarSenha(!mostrarSenha)}
+                                    onClick={() => setMostrarSenha((visivel) => !visivel)}
+                                    aria-label={mostrarSenha ? "Ocultar senha" : "Mostrar senha"}
+                                    aria-pressed={mostrarSenha}
+                                    title={mostrarSenha ? "Ocultar senha" : "Mostrar senha"}
                                 >
                                     <i
                                         className={
