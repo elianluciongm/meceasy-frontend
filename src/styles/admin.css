@@ -5176,195 +5176,53 @@ textarea.form-control {
 
 /* =========================================================
    AJUSTE FINO - LOGIN DO CLIENTE NO MOBILE
-   Objetivo: manter todas as informações principais visíveis
-   em uma única tela na maior parte dos celulares, sem alterar
-   o layout do desktop.
+   Mantém o desktop intacto e adapta por largura + altura.
 ========================================================= */
 
 @media (max-width: 576px) {
     .cliente-login-page {
+        min-height: 100vh;
         min-height: 100svh;
+        height: 100svh;
+        align-items: stretch;
         justify-content: flex-start;
         overflow: hidden;
     }
 
+    .cliente-login-wrapper {
+        min-height: 100%;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+    }
+
     .cliente-login-info {
-        padding: 16px 20px 10px;
+        flex: 0 0 auto;
+        padding: 15px 20px 9px;
     }
 
     .cliente-login-logo-box {
-        width: 62px;
-        height: 62px;
-        margin: 0 auto 8px;
+        width: 58px;
+        height: 58px;
+        margin: 0 auto 7px;
     }
 
     .cliente-login-eyebrow {
-        margin-bottom: 8px;
-        font-size: 0.58rem;
+        margin-bottom: 7px;
+        font-size: 0.56rem;
         letter-spacing: 0.16em;
     }
 
     .cliente-login-info h1 {
         max-width: 300px;
-        font-size: clamp(1.32rem, 7.8vw, 1.8rem);
-        line-height: 1.08;
+        margin-inline: auto;
+        font-size: clamp(1.22rem, 6.8vw, 1.62rem);
+        line-height: 1.06;
     }
 
     .cliente-login-features {
-        max-width: 310px;
-        margin: 14px auto 0;
-        gap: 10px;
-    }
-
-    .cliente-login-feature {
-        gap: 10px;
-    }
-
-    .cliente-login-feature-icon {
-        width: 34px;
-        height: 34px;
-        font-size: 0.82rem;
-    }
-
-    .cliente-login-feature strong {
-        font-size: 0.88rem;
-        line-height: 1.15;
-    }
-
-    .cliente-login-feature span {
-        font-size: 0.73rem;
-        line-height: 1.28;
-        color: rgba(255, 255, 255, 0.64);
-    }
-
-    .cliente-login-card {
-        margin-top: 14px;
-        padding: 18px 18px 20px;
-        border-radius: 22px 22px 0 0;
-    }
-
-    .cliente-login-card-header {
-        margin-bottom: 14px;
-    }
-
-    .cliente-login-badge {
-        margin-bottom: 12px;
-        padding: 7px 11px;
-        font-size: 0.62rem;
-        border-radius: 9px;
-    }
-
-    .cliente-login-badge i {
-        font-size: 0.7rem;
-    }
-
-    .cliente-login-card-header h2 {
-        font-size: clamp(1.55rem, 9vw, 1.95rem);
-        line-height: 1.02;
-        margin-bottom: 6px;
-    }
-
-    .cliente-login-card-header p {
-        font-size: 0.92rem;
-        line-height: 1.38;
-    }
-
-    .cliente-login-alert {
-        margin-bottom: 14px;
-        padding: 12px 13px;
-        font-size: 0.86rem;
-        border-radius: 12px;
-    }
-
-    .cliente-login-field {
-        margin-bottom: 12px;
-    }
-
-    .cliente-login-field label {
-        margin-bottom: 6px;
-        font-size: 0.85rem;
-    }
-
-    .cliente-login-input-group > i {
-        left: 14px;
-        font-size: 0.95rem;
-    }
-
-    .cliente-login-input-group input {
-        height: 48px;
-        padding-left: 44px;
-        border-radius: 11px;
-        font-size: 0.92rem;
-    }
-
-    .cliente-login-button {
-        height: 48px;
-        border-radius: 11px;
-        font-size: 0.91rem;
-        gap: 7px;
-    }
-
-    .cliente-login-button .spinner-border {
-        width: 13px;
-        height: 13px;
-    }
-
-    .cliente-login-code-actions {
-        margin-top: 14px;
-    }
-
-    .cliente-login-code-actions .btn-link {
-        font-size: 0.88rem;
-    }
-
-    .cliente-login-security {
-        margin-top: 16px;
-        padding-top: 14px;
-        gap: 8px;
-        align-items: flex-start;
-    }
-
-    .cliente-login-security > i {
-        font-size: 0.92rem;
-        margin-top: 2px;
-    }
-
-    .cliente-login-security strong {
-        font-size: 0.74rem;
-        line-height: 1.2;
-    }
-
-    .cliente-login-security span {
-        font-size: 0.69rem;
-        line-height: 1.3;
-    }
-}
-
-@media (max-width: 420px) and (max-height: 860px) {
-    .cliente-login-info {
-        padding: 12px 16px 8px;
-    }
-
-    .cliente-login-logo-box {
-        width: 54px;
-        height: 54px;
-        margin-bottom: 6px;
-    }
-
-    .cliente-login-eyebrow {
-        margin-bottom: 6px;
-        font-size: 0.55rem;
-    }
-
-    .cliente-login-info h1 {
-        max-width: 270px;
-        font-size: clamp(1.18rem, 7vw, 1.55rem);
-        line-height: 1.05;
-    }
-
-    .cliente-login-features {
-        max-width: 290px;
-        margin-top: 12px;
+        max-width: 304px;
+        margin: 13px auto 0;
         gap: 9px;
     }
 
@@ -5380,42 +5238,54 @@ textarea.form-control {
 
     .cliente-login-feature strong {
         font-size: 0.82rem;
+        line-height: 1.12;
     }
 
     .cliente-login-feature span {
-        font-size: 0.7rem;
-        line-height: 1.24;
+        font-size: 0.69rem;
+        line-height: 1.23;
+        color: rgba(255, 255, 255, 0.64);
     }
 
     .cliente-login-card {
+        flex: 1 1 auto;
+        min-height: 0;
+        justify-content: flex-start;
         margin-top: 12px;
-        padding: 16px 16px 18px;
-        border-radius: 20px 20px 0 0;
-    }
-
-    .cliente-login-badge {
-        margin-bottom: 10px;
-        padding: 6px 10px;
-        font-size: 0.58rem;
+        padding: 17px 18px 18px;
+        border-radius: 22px 22px 0 0;
     }
 
     .cliente-login-card-header {
         margin-bottom: 12px;
     }
 
+    .cliente-login-badge {
+        margin-bottom: 9px;
+        padding: 6px 10px;
+        border-radius: 9px;
+        font-size: 0.58rem;
+    }
+
+    .cliente-login-badge i {
+        font-size: 0.68rem;
+    }
+
     .cliente-login-card-header h2 {
-        font-size: clamp(1.42rem, 8.4vw, 1.78rem);
-        margin-bottom: 4px;
+        margin-bottom: 5px;
+        font-size: clamp(1.42rem, 8vw, 1.78rem);
+        line-height: 1.02;
     }
 
     .cliente-login-card-header p {
         font-size: 0.84rem;
-        line-height: 1.32;
+        line-height: 1.34;
     }
 
     .cliente-login-alert {
-        margin-bottom: 12px;
-        padding: 11px 12px;
+        margin-bottom: 11px;
+        padding: 10px 12px;
+        border-radius: 11px;
         font-size: 0.8rem;
     }
 
@@ -5424,14 +5294,8 @@ textarea.form-control {
     }
 
     .cliente-login-field label {
-        font-size: 0.8rem;
         margin-bottom: 5px;
-    }
-
-    .cliente-login-input-group input {
-        height: 45px;
-        padding-left: 42px;
-        font-size: 0.88rem;
+        font-size: 0.79rem;
     }
 
     .cliente-login-input-group > i {
@@ -5439,75 +5303,131 @@ textarea.form-control {
         font-size: 0.88rem;
     }
 
-    .cliente-login-button {
-        height: 45px;
+    .cliente-login-input-group input {
+        height: 44px;
+        padding-left: 41px;
+        border-radius: 10px;
         font-size: 0.87rem;
     }
 
-    .cliente-login-security {
-        margin-top: 14px;
-        padding-top: 12px;
+    .cliente-login-button {
+        height: 44px;
+        border-radius: 10px;
         gap: 7px;
+        font-size: 0.85rem;
+    }
+
+    .cliente-login-code-actions {
+        margin-top: 11px;
+    }
+
+    .cliente-login-code-actions .btn-link {
+        font-size: 0.82rem;
+    }
+
+    .cliente-login-security {
+        margin-top: 12px;
+        padding-top: 11px;
+        gap: 7px;
+        align-items: flex-start;
+    }
+
+    .cliente-login-security > i {
+        margin-top: 1px;
+        font-size: 0.86rem;
     }
 
     .cliente-login-security strong {
-        font-size: 0.71rem;
+        font-size: 0.69rem;
+        line-height: 1.18;
     }
 
     .cliente-login-security span {
-        font-size: 0.66rem;
+        font-size: 0.63rem;
         line-height: 1.22;
     }
 }
 
-@media (max-width: 390px) and (max-height: 760px) {
+/* iPhone 12/13/14 e aparelhos de altura semelhante. */
+@media (max-width: 430px) and (max-height: 860px) {
+    .cliente-login-info {
+        padding: 11px 16px 7px;
+    }
+
     .cliente-login-logo-box {
-        width: 48px;
-        height: 48px;
+        width: 50px;
+        height: 50px;
+        margin-bottom: 5px;
+    }
+
+    .cliente-login-eyebrow {
+        margin-bottom: 5px;
+        font-size: 0.52rem;
     }
 
     .cliente-login-info h1 {
-        max-width: 245px;
-        font-size: 1.08rem;
+        max-width: 270px;
+        font-size: clamp(1.08rem, 6.4vw, 1.4rem);
     }
 
     .cliente-login-features {
-        max-width: 276px;
+        max-width: 292px;
         margin-top: 10px;
+        gap: 7px;
+    }
+
+    .cliente-login-feature {
         gap: 8px;
     }
 
     .cliente-login-feature-icon {
-        width: 30px;
-        height: 30px;
-        font-size: 0.74rem;
+        width: 29px;
+        height: 29px;
+        font-size: 0.72rem;
     }
 
     .cliente-login-feature strong {
-        font-size: 0.78rem;
+        font-size: 0.76rem;
     }
 
     .cliente-login-feature span {
-        font-size: 0.67rem;
+        font-size: 0.64rem;
+        line-height: 1.18;
     }
 
     .cliente-login-card {
         margin-top: 10px;
-        padding: 14px 14px 16px;
+        padding: 14px 16px 16px;
+        border-radius: 20px 20px 0 0;
+    }
+
+    .cliente-login-card-header {
+        margin-bottom: 10px;
     }
 
     .cliente-login-badge {
-        margin-bottom: 8px;
+        margin-bottom: 7px;
         padding: 5px 9px;
-        font-size: 0.55rem;
+        font-size: 0.54rem;
     }
 
     .cliente-login-card-header h2 {
-        font-size: 1.32rem;
+        margin-bottom: 4px;
+        font-size: clamp(1.3rem, 7.5vw, 1.62rem);
     }
 
     .cliente-login-card-header p {
-        font-size: 0.78rem;
+        font-size: 0.79rem;
+        line-height: 1.28;
+    }
+
+    .cliente-login-field {
+        margin-bottom: 9px;
+    }
+
+    .cliente-login-field label {
+        font-size: 0.75rem;
+        margin-bottom: 4px;
     }
 
     .cliente-login-input-group input,
@@ -5515,15 +5435,157 @@ textarea.form-control {
         height: 42px;
     }
 
+    .cliente-login-input-group input {
+        padding-left: 39px;
+        font-size: 0.83rem;
+    }
+
+    .cliente-login-input-group > i {
+        left: 12px;
+        font-size: 0.84rem;
+    }
+
     .cliente-login-button {
         font-size: 0.82rem;
     }
 
+    .cliente-login-security {
+        margin-top: 10px;
+        padding-top: 9px;
+    }
+
     .cliente-login-security strong {
-        font-size: 0.68rem;
+        font-size: 0.66rem;
     }
 
     .cliente-login-security span {
-        font-size: 0.62rem;
+        font-size: 0.6rem;
+        line-height: 1.17;
+    }
+}
+
+/* Aparelhos menores/mais baixos: compactação adicional sem ocultar conteúdo. */
+@media (max-width: 390px) and (max-height: 740px) {
+    .cliente-login-info {
+        padding: 8px 13px 5px;
+    }
+
+    .cliente-login-logo-box {
+        width: 42px;
+        height: 42px;
+        margin-bottom: 4px;
+    }
+
+    .cliente-login-eyebrow {
+        margin-bottom: 4px;
+        font-size: 0.48rem;
+    }
+
+    .cliente-login-info h1 {
+        max-width: 246px;
+        font-size: 1rem;
+        line-height: 1.03;
+    }
+
+    .cliente-login-features {
+        max-width: 276px;
+        margin-top: 8px;
+        gap: 6px;
+    }
+
+    .cliente-login-feature-icon {
+        width: 26px;
+        height: 26px;
+        font-size: 0.66rem;
+    }
+
+    .cliente-login-feature strong {
+        font-size: 0.7rem;
+    }
+
+    .cliente-login-feature span {
+        font-size: 0.59rem;
+        line-height: 1.12;
+    }
+
+    .cliente-login-card {
+        margin-top: 8px;
+        padding: 11px 13px 13px;
+        border-radius: 18px 18px 0 0;
+    }
+
+    .cliente-login-badge {
+        margin-bottom: 6px;
+        padding: 4px 8px;
+        font-size: 0.5rem;
+    }
+
+    .cliente-login-card-header {
+        margin-bottom: 8px;
+    }
+
+    .cliente-login-card-header h2 {
+        font-size: 1.2rem;
+        margin-bottom: 3px;
+    }
+
+    .cliente-login-card-header p {
+        font-size: 0.72rem;
+        line-height: 1.22;
+    }
+
+    .cliente-login-field {
+        margin-bottom: 7px;
+    }
+
+    .cliente-login-field label {
+        font-size: 0.7rem;
+    }
+
+    .cliente-login-input-group input,
+    .cliente-login-button {
+        height: 39px;
+    }
+
+    .cliente-login-input-group input {
+        font-size: 0.78rem;
+        padding-left: 37px;
+    }
+
+    .cliente-login-input-group > i {
+        left: 11px;
+        font-size: 0.8rem;
+    }
+
+    .cliente-login-button {
+        font-size: 0.77rem;
+    }
+
+    .cliente-login-security {
+        margin-top: 8px;
+        padding-top: 8px;
+    }
+
+    .cliente-login-security strong {
+        font-size: 0.61rem;
+    }
+
+    .cliente-login-security span {
+        font-size: 0.56rem;
+        line-height: 1.12;
+    }
+}
+
+/* Em landscape, a prioridade é usabilidade: permite rolagem se necessário. */
+@media (max-width: 900px) and (orientation: landscape) {
+    .cliente-login-page {
+        height: auto;
+        min-height: 100vh;
+        overflow-y: auto;
+    }
+
+    .cliente-login-wrapper {
+        min-height: 100vh;
+        height: auto;
     }
 }
