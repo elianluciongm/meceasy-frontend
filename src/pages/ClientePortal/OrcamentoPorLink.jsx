@@ -21,7 +21,7 @@ export default function OrcamentoPorLink() {
         let ativo = true;
         async function carregar() {
             try {
-                if (!/^[\w.-]{40,2048}$/.test(token)) throw new Error("Link inválido. Solicite um novo link à oficina.");
+                if (!/^[\w.-]{32,2048}$/.test(token)) throw new Error("Link inválido. Solicite um novo link à oficina.");
                 const { data } = await publica.post("/orcamento-publico/consultar", { token });
                 if (ativo) setOrcamento(data);
             } catch (error) {

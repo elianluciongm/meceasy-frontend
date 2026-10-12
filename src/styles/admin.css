@@ -5916,3 +5916,49 @@ textarea.form-control {
 .os-details-more-items .btn { width:100%; }
 .os-details-more-items small { color:var(--color-text-muted); line-height:1.5; }
 @media (max-width:700px) { .os-details-more { flex:1 1 100%; } .os-details-more-items { max-width:none; } }
+
+/* OS: estados imediatamente distinguíveis e botões acessíveis sem abrir outra tela. */
+.os-stage-badge { font-size:.82rem; font-weight:750; padding:8px 12px; line-height:1.3; white-space:normal; max-width:240px; }
+.os-stage-pendente { background:#fff0c2; color:#744500; border:1px solid #f0bc4b; }
+.os-stage-andamento { background:#dfedff; color:#064d9a; border:1px solid #91c0fa; }
+.os-stage-concluida { background:#d7f7e9; color:#09643f; border:1px solid #8bdcba; }
+.os-stage-encerrada { background:#e8e9f5; color:#363f6b; border:1px solid #bcc0dd; }
+.os-stage-cancelada { background:#ffe3e1; color:#a32222; border:1px solid #f1a19b; }
+.os-budget-state { display:inline-flex; align-items:center; padding:5px 9px; border-radius:8px; font-size:.82rem; font-weight:700; line-height:1.35; }
+.os-budget-state-pending { background:#fff0c2; color:#754600; }
+.os-budget-state-approved { background:#d8f4e6; color:#08643e; }
+.os-budget-state-rejected { background:#ffe3e1; color:#942d28; }
+.os-budget-state-finished { background:#eef0f6; color:#505e71; }
+.os-list-actions { gap:8px; }
+.os-list-actions .btn { min-height:42px; padding:9px 12px; font-size:.88rem; }
+.os-list-actions .btn-outline-secondary { border-color:#cbd5e1; }
+.os-list-table th { color:#34465e; font-weight:750; }
+.os-list-table tbody tr { border-bottom:1px solid var(--color-border); }
+.os-list-table tbody tr:hover { background:var(--primary-50); }
+.os-list-table td { padding-block:19px; }
+.os-list-advanced[open] summary { margin-bottom:2px; }
+.os-list-advanced .form-label { font-weight:650; }
+.os-list-advanced .form-control, .os-list-advanced .form-select { min-height:44px; }
+@media (max-width:1250px) {
+  .os-list-actions { min-width:205px; }
+  .os-list-table td[data-label="Solicitação"] { max-width:190px; }
+}
+@media (max-width:700px) {
+  .os-list-table tbody tr { border:1px solid var(--color-border); }
+  .os-list-actions { min-width:0; }
+  .os-list-actions .btn { flex:1 1 calc(50% - 8px); }
+  .os-list-actions .os-list-primary { flex-basis:100%; }
+  .os-stage-badge { max-width:100%; }
+  .os-list-advanced .row { row-gap:10px; }
+}
+/* O rodapé de ações não deve esconder o total nem os últimos campos do orçamento. */
+.os-edit-form-area { padding-bottom:22px; }
+.os-edit-footer { border-top:1px solid var(--color-border); padding-top:14px; margin-top:12px; box-shadow:0 -6px 14px -14px rgba(15,35,65,.3); }
+.os-budget-summary { scroll-margin-bottom:100px; }
+.os-budget-editor { min-width:0; }
+.os-budget-line > div, .os-budget-line > strong { min-width:0; overflow-wrap:anywhere; }
+@media (max-width:700px) {
+  .os-edit-footer { gap:8px; }
+  .os-budget-section { padding:14px; }
+  .os-budget-summary { align-items:flex-start; gap:12px; }
+}

@@ -251,12 +251,18 @@ function OrdensServico() {
         return totalPecas + totalServicos;
     }, [itensPeca, itensServico]);
 
-    function traduzirOrcamento(status) {
-        return ({ PENDENTE: "Aguardando cliente", APROVADO: "Aprovado", REPROVADO: "Reprovado" })[status] || "Aguardando cliente";
+    function traduzirOrcamento(ordem) {
+        // O orçamento já foi aprovado, mas a ação útil agora é a etapa do ATENDIMENTO.
+        if (ordem.status === "ENCERRADA") return "Atendimento encerrado";
+        if (ordem.status === "CONCLUIDA") return "Serviço finalizado";
+        if (ordem.status === "CANCELADA") return "Atendimento cancelado";
+        return ({ PENDENTE: "Aguardando cliente", APROVADO: "Autorizado", REPROVADO: "Recusado" })[ordem.status_orcamento] || "Aguardando cliente";
     }
 
-    function classeOrcamento(status) {
-        return status === "APROVADO" ? "badge bg-success text-white" : status === "REPROVADO" ? "badge bg-danger text-white" : "badge bg-warning text-dark";
+    function classeOrcamento(ordem) {
+        if (["ENCERRADA", "CONCLUIDA"].includes(ordem.status)) return "os-budget-state os-budget-state-finished";
+        if (ordem.status === "CANCELADA" || ordem.status_orcamento === "REPROVADO") return "os-budget-state os-budget-state-rejected";
+        return ordem.status_orcamento === "APROVADO" ? "os-budget-state os-budget-state-approved" : "os-budget-state os-budget-state-pending";
     }
 
     function obterEtapa(ordem) {
@@ -366,7 +372,7 @@ function OrdensServico() {
     }
 
     async function visualizarPdf(id) {
-        // Abre a aba no clique do usuário (antes do await) para evitar bloqueio de popup.
+        // PDF em aba própria, sem substituir uma conversa do WhatsApp.
         const aba = window.open("about:blank", "_blank");
         try {
             const resposta = await api.get(`/pdf/ordem-servico/${id}`, { responseType: "blob" });
@@ -397,7 +403,7 @@ function OrdensServico() {
 
         // Abrir a aba ainda no clique evita o bloqueio de popups após o await da API.
         // Se a API falhar, a aba permanece aberta com uma explicação, em vez de piscar e desaparecer.
-        const aba = window.open("about:blank", "_blank");
+        const aba = window.open("", "meceasy_whatsapp");
         exibirMensagemNaAba(aba, "Preparando envio — MecEasy", "Preparando o link seguro do PDF. O WhatsApp será aberto automaticamente quando estiver pronto...");
         setCompartilhandoPdf(true);
         setErro("");
@@ -416,8 +422,7 @@ function OrdensServico() {
             const whatsapp = montarLinkWhatsApp(telefone, mensagem, { mobile: dispositivoMovel() });
             setLinkWhatsAppManual(whatsapp); // Alternativa explícita se Opera/Chrome bloquear o redirecionamento.
             if (aba && !aba.closed) {
-                aba.opener = null;
-                aba.location.replace(whatsapp);
+                aba.location.href = whatsapp;
                 setSucesso("O WhatsApp foi aberto. Confira o contato e confirme o envio da mensagem.");
             } else {
                 setSucesso("PDF preparado! O navegador bloqueou a nova aba. Use o botão 'Abrir WhatsApp' abaixo.");
@@ -442,7 +447,7 @@ function OrdensServico() {
             return setErro("Cadastre um telefone com DDD para enviar o orçamento pelo WhatsApp.");
         }
         // Ao salvar e enviar, a janela foi aberta no clique antes do salvamento assíncrono.
-        const aba = janelaPreparada || window.open("about:blank", "_blank");
+        const aba = janelaPreparada || window.open("", "meceasy_whatsapp");
         exibirMensagemNaAba(aba, "Preparando orçamento — MecEasy", "Gerando o link seguro do orçamento. Aguarde...");
         try {
             setGerandoLinkOrcamento(true);
@@ -450,14 +455,13 @@ function OrdensServico() {
             const { data } = await api.post(`/ordens-servico/${ordem.id}/link-orcamento`);
             if (!data?.token) throw new Error("O servidor não retornou o link de aprovação.");
             // O token vai no fragmento (#), nunca no caminho, query ou logs do site.
-            const url = `${window.location.origin}/orcamento/avaliar#${data.token}`;
+            const url = `${window.location.origin}/o#${data.token}`;
             const veiculo = buscarVeiculo(ordem);
-            const mensagem = `Olá, ${cliente?.nome || "cliente"}! Segue o orçamento da OS #${ordem.id}${veiculo?.placa ? ` (${veiculo.placa})` : ""}.\n\nValor total: ${moeda(data.valor_total)}.\n\nVeja as peças, a mão de obra e aprove ou recuse sem precisar fazer login:\n${url}\n\nLink válido por 7 dias. Não compartilhe com outras pessoas.`;
+            const mensagem = `Olá, ${cliente?.nome || "cliente"}!\nOrçamento da OS #${ordem.id}${veiculo?.placa ? ` • ${veiculo.placa}` : ""}\nTotal: ${moeda(data.valor_total)}\n\nAprove ou recuse aqui (sem login):\n${url}`;
             const link = montarLinkWhatsApp(telefone, mensagem, { mobile: dispositivoMovel() });
             setLinkWhatsAppManual(link);
             if (aba && !aba.closed) {
-                aba.opener = null;
-                aba.location.replace(link);
+                aba.location.href = link;
                 setSucesso("WhatsApp preparado. Confira o destinatário e envie a mensagem.");
             } else setSucesso("Link preparado. Use 'Abrir WhatsApp' na visualização da OS.");
         } catch (error) {
@@ -495,9 +499,8 @@ function OrdensServico() {
         const whatsapp = montarLinkWhatsApp(telefone, mensagem, { mobile: dispositivoMovel() });
         setLinkWhatsAppManual("");
         setErro("");
-        const aba = window.open(whatsapp, "_blank");
-        if (aba) aba.opener = null;
-        else {
+        const aba = window.open(whatsapp, "meceasy_whatsapp");
+        if (!aba) {
             setLinkWhatsAppManual(whatsapp);
             setErro("O navegador bloqueou o WhatsApp. Use o link de abertura manual abaixo.");
         }
@@ -555,7 +558,7 @@ function OrdensServico() {
         if (enviarOrcamento && !normalizarTelefoneWhatsApp(clientes.find(c => Number(c.id) === Number(form.cliente_id))?.telefone)) return setErro("Para enviar, informe um WhatsApp com DDD no cadastro do cliente.");
 
         // O navegador exige uma ação direta do usuário para abrir o WhatsApp.
-        const janelaPreparada = enviarOrcamento ? window.open("about:blank", "_blank") : null;
+        const janelaPreparada = enviarOrcamento ? window.open("", "meceasy_whatsapp") : null;
         if (janelaPreparada) exibirMensagemNaAba(janelaPreparada, "Salvando orçamento — MecEasy", "Salvando os itens da OS para preparar o WhatsApp...");
         try {
             setSalvando(true);
@@ -673,11 +676,11 @@ function OrdensServico() {
                         <td data-label="Cliente e veículo"><strong>{cliente?.nome || "-"}</strong><div className="os-list-car"><i className="bi bi-car-front" /> {veiculo?.placa || "-"} · {veiculo?.modelo || "Veículo"}</div></td>
                         <td data-label="Solicitação" className="os-request-cell" title={ordem.solicitado || ""}>{ordem.solicitado || "-"}</td>
                         <td data-label="Situação"><span className={`os-stage-badge ${etapa.classe}`}>{etapa.titulo}</span></td>
-                        <td data-label="Orçamento"><strong>{moeda(ordem.valor_total)}</strong><small className="os-list-budget"><span className={classeOrcamento(ordem.status_orcamento)}>{traduzirOrcamento(ordem.status_orcamento)}</span></small></td>
+                        <td data-label="Orçamento"><strong>{moeda(ordem.valor_total)}</strong><small className="os-list-budget"><span className={classeOrcamento(ordem)}>{traduzirOrcamento(ordem)}</span></small></td>
                         <td data-label="Ações"><div className="os-list-actions">
                             {etapa.chave === "AGUARDANDO_APROVACAO" ? (temItensOrcamento ? <button type="button" className="btn btn-sm btn-success os-list-primary" disabled={gerandoLinkOrcamento} onClick={() => solicitarAprovacaoWhatsApp(ordem)}><i className="bi bi-whatsapp me-1" />Enviar orçamento</button> : <button type="button" className="btn btn-sm btn-primary os-list-primary" onClick={() => { setRetornarParaVisualizacao(false); abrirEditar(ordem, "orcamento"); }}><i className="bi bi-plus-circle me-1" />Montar orçamento</button>) : <button type="button" className="btn btn-sm btn-primary os-list-primary" onClick={() => abrirVisualizar(ordem)}><i className="bi bi-eye me-1" />Abrir OS</button>}
                             {etapa.chave === "AGUARDANDO_APROVACAO" && <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => abrirVisualizar(ordem)}><i className="bi bi-eye me-1" />Ver OS</button>}
-                            {editavel && etapa.chave !== "AGUARDANDO_APROVACAO" && <button type="button" className="btn btn-sm btn-outline-primary" onClick={() => { setRetornarParaVisualizacao(false); abrirEditar(ordem); }}><i className="bi bi-pencil-square me-1" />Editar</button>}
+                            {editavel && <button type="button" className="btn btn-sm btn-outline-primary" onClick={() => { setRetornarParaVisualizacao(false); abrirEditar(ordem, etapa.chave === "AGUARDANDO_APROVACAO" ? "orcamento" : "entrada"); }}><i className="bi bi-pencil-square me-1" />Editar</button>}
                             {ordem.status === "CONCLUIDA" && <button type="button" className="btn btn-sm btn-outline-success" onClick={() => avisarConclusao(ordem)}><i className="bi bi-whatsapp me-1" />Avisar</button>}
                             {podeExcluir && ["PENDENTE", "ABERTA"].includes(ordem.status) && <button type="button" aria-label={`Excluir OS ${ordem.id}`} title="Excluir ordem" className="btn btn-sm btn-outline-danger" onClick={() => deletarOrdem(ordem.id)}><i className="bi bi-trash" /></button>}
                         </div></td>
@@ -694,7 +697,7 @@ function OrdensServico() {
                 <button className="btn btn-primary" onClick={abrirNova}><i className="bi bi-plus-lg me-2"></i>Nova ordem</button>
             </div>
             {erro && !modalAberto && !modalVisualizar && <div className="alert alert-danger" role="alert">{erro}</div>}
-            {linkWhatsAppManual && !modalVisualizar && <div className="alert alert-info" role="status"><a href={linkWhatsAppManual} target="_blank" rel="noopener noreferrer" className="btn btn-sm btn-success"><i className="bi bi-whatsapp me-1"></i>Abrir WhatsApp</a></div>}
+            {linkWhatsAppManual && !modalVisualizar && <div className="alert alert-info" role="status"><button type="button" onClick={() => window.open(linkWhatsAppManual, "meceasy_whatsapp")} className="btn btn-sm btn-success"><i className="bi bi-whatsapp me-1"></i>Abrir WhatsApp</button></div>}
             {sucesso && <div className="alert alert-success">{sucesso}</div>}
 
             <div className="os-list-overview" role="group" aria-label="Filtrar por situação da ordem">
@@ -714,7 +717,7 @@ function OrdensServico() {
                 </div>
                 <div className="os-list-search-row">
                     <label className="os-list-search"><i className="bi bi-search" /><input type="search" className="form-control" value={buscaGeral} onChange={(e) => setBuscaGeral(e.target.value)} placeholder="Buscar OS, cliente, placa ou solicitação" aria-label="Buscar ordens de serviço" /></label>
-                    <details className="os-list-advanced"><summary><i className="bi bi-sliders me-1" />Filtros detalhados</summary>
+                    <details className="os-list-advanced" open><summary><i className="bi bi-sliders me-1" />Filtros detalhados</summary>
                         <div className="row g-3 mt-1">
                             <div className="col-md-3"><label className="form-label">Cliente</label><input className="form-control" value={filtros.cliente} onChange={(e) => setFiltros({ ...filtros, cliente: e.target.value })} /></div>
                             <div className="col-md-3"><label className="form-label">Veículo</label><input className="form-control" value={filtros.veiculo} onChange={(e) => setFiltros({ ...filtros, veiculo: e.target.value })} /></div>
@@ -811,7 +814,7 @@ function OrdensServico() {
                             <div className="col-12">
                                 <div className="os-flow-panel">
                                     <div className="os-flow-current"><span>Etapa atual</span><strong className={`os-stage-badge ${obterEtapa({ ...(ordemEditando || {}), status: form.status, status_orcamento: ordemEditando?.status_orcamento || "PENDENTE" }).classe}`}>{obterEtapa({ ...(ordemEditando || {}), status: form.status, status_orcamento: ordemEditando?.status_orcamento || "PENDENTE" }).titulo}</strong></div>
-                                    <div className="os-flow-current"><span>Orçamento</span><strong><span className={classeOrcamento(ordemEditando?.status_orcamento || "PENDENTE")}>{traduzirOrcamento(ordemEditando?.status_orcamento || "PENDENTE")}</span></strong></div>
+                                    <div className="os-flow-current"><span>Orçamento</span><strong><span className={classeOrcamento({ ...(ordemEditando || {}), status: form.status, status_orcamento: ordemEditando?.status_orcamento || "PENDENTE" })}>{traduzirOrcamento({ ...(ordemEditando || {}), status: form.status, status_orcamento: ordemEditando?.status_orcamento || "PENDENTE" })}</span></strong></div>
                                     <div className="os-flow-current"><span>Valor atual</span><strong>{moeda(valorTotalForm)}</strong></div>
                                     {ordemEditando && <div className="os-flow-actions">
                                         
