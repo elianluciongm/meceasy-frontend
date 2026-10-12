@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import api from "../../services/api";
+import { formatarHorarioLog } from "../../services/horarioLog";
 
 function Logs() {
     const [logs, setLogs] = useState([]);
@@ -87,7 +88,7 @@ function Logs() {
                 <div className="d-flex justify-content-between align-items-center mb-3">
                     <div>
                         <h5 className="fw-bold mb-1">Histórico do sistema</h5>
-                        <p className="text-muted mb-0">Exibindo {filtrados.length} de {logs.length} registros.</p>
+                        <p className="text-muted mb-0">Exibindo {filtrados.length} de {logs.length} registros · horário de Brasília.</p>
                     </div>
                 </div>
 
@@ -100,7 +101,7 @@ function Logs() {
                             <tbody>
                                 {filtrados.map((log) => (
                                     <tr key={log.id}>
-                                        <td className="text-nowrap">{new Date(log.data).toLocaleString("pt-BR")}</td>
+                                        <td className="text-nowrap">{formatarHorarioLog(log.data_local || log.data)}</td>
                                         <td><span className={`badge ${log.categoria === "ESTOQUE" ? "bg-info text-dark" : "log-os-badge"}`}>{log.categoria === "ESTOQUE" ? "Estoque" : "OS"}</span></td>
                                         <td>{log.acao}</td>
                                         <td>{log.ordem_servico_id ? `#${log.ordem_servico_id}` : "-"}</td>

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { formatarHorarioLog } from "../../services/horarioLog";
 
 const ABAS = [
     { id: "resumo", titulo: "Entrada e vistoria", icone: "bi-car-front" },
@@ -50,6 +51,7 @@ function DetalhesOrdemServico({ ordem, cliente, veiculo, fotos, carregandoFotos,
     const pendente = ["PENDENTE", "ABERTA"].includes(ordem.status) && (ordem.status_orcamento || "PENDENTE") === "PENDENTE";
     const pecas = ordem.pecas_os || [];
     const servicos = ordem.servicos_os || [];
+    const temItensOrcamento = pecas.length + servicos.length > 0;
     const historico = [...(ordem.logs || [])].sort((a, b) => new Date(b.data) - new Date(a.data));
     const aprovacaoManual = historico.find((registro) => registro.acao?.startsWith("ORÇAMENTO APROVADO MANUALMENTE"));
     const valorPecas = pecas.reduce((s, item) => s + Number(item.quantidade || 0) * Number(item.valor_unitario || 0), 0);
@@ -85,7 +87,7 @@ function DetalhesOrdemServico({ ordem, cliente, veiculo, fotos, carregandoFotos,
                     <div><span>Orçamento</span><strong>{ordem.status_orcamento === "APROVADO" ? "Aprovado" : ordem.status_orcamento === "REPROVADO" ? "Reprovado" : "Aguardando cliente"}</strong></div>
                     <div><span>Valor do orçamento</span><strong className="os-details-value">{valorOrcamento}</strong></div>
                 </div>
-                <div className="os-details-next" role="status"><i className="bi bi-info-circle" /><span>{situacao.dica}</span>{pendente && <button type="button" className="btn btn-primary btn-sm" onClick={() => setAba("orcamento")}>Aprovar orçamento <i className="bi bi-arrow-right" /></button>}{ordem.status === "EM_ANDAMENTO" && <button type="button" className="btn btn-primary btn-sm" onClick={() => onEditar("conclusao")}>Concluir serviço <i className="bi bi-arrow-right" /></button>}{ordem.status === "CONCLUIDA" && <button type="button" className="btn btn-primary btn-sm" onClick={() => onEditar("conclusao")}>Registrar entrega <i className="bi bi-arrow-right" /></button>}</div>
+                <div className="os-details-next" role="status"><i className="bi bi-info-circle" /><span>{situacao.dica}</span>{pendente && (temItensOrcamento ? <button type="button" className="btn btn-success btn-sm" disabled={gerandoLinkOrcamento} onClick={onSolicitarAprovacao}><i className="bi bi-whatsapp me-1" />{gerandoLinkOrcamento ? "Preparando..." : "Enviar orçamento no WhatsApp"}</button> : <button type="button" className="btn btn-primary btn-sm" onClick={() => onEditar("orcamento")}><i className="bi bi-plus-circle me-1" />Montar orçamento</button>)}{ordem.status === "EM_ANDAMENTO" && <button type="button" className="btn btn-primary btn-sm" onClick={() => onEditar("conclusao")}>Concluir serviço <i className="bi bi-arrow-right" /></button>}{ordem.status === "CONCLUIDA" && <button type="button" className="btn btn-primary btn-sm" onClick={() => onEditar("conclusao")}>Registrar entrega <i className="bi bi-arrow-right" /></button>}</div>
 
                 <nav className="os-details-tabs" aria-label="Informações da ordem de serviço">
                     {ABAS.map((item) => <button key={item.id} type="button" className={aba === item.id ? "os-details-tab ativo" : "os-details-tab"} aria-current={aba === item.id ? "page" : undefined} onClick={() => setAba(item.id)}><i className={`bi ${item.icone}`} /> {item.titulo}</button>)}
@@ -120,8 +122,8 @@ function DetalhesOrdemServico({ ordem, cliente, veiculo, fotos, carregandoFotos,
                         </div>
                         <div className="os-details-totals"><span>Peças: {moeda(valorPecas)}<br />Serviços: {moeda(valorServicos)}</span><strong>Total: {valorOrcamento}</strong></div>
                         <div className="os-details-approval">
-                            <div><strong><i className="bi bi-shield-check me-2" />Aprovação do orçamento</strong><p>{ordem.status_orcamento === "APROVADO" ? (aprovacaoManual ? `Registrada manualmente pela oficina em ${formatarData(ordem.data_resposta_orcamento)}.` : `Aprovado pelo cliente no portal em ${formatarData(ordem.data_resposta_orcamento)}.`) : ordem.status_orcamento === "REPROVADO" ? "Este orçamento foi recusado pelo cliente." : "Envie o link de aprovação pelo WhatsApp (sem login) ou registre uma autorização manual recebida pela oficina."}</p></div>
-                            {pendente && <div className="os-details-approval-actions"><button type="button" className="btn btn-primary" onClick={onSolicitarAprovacao} disabled={gerandoLinkOrcamento}><i className="bi bi-whatsapp me-2" />{gerandoLinkOrcamento ? "Preparando link..." : "Enviar link pelo WhatsApp"}</button><button type="button" className="btn btn-outline-primary" onClick={() => setMostrarAprovacao((valor) => !valor)}><i className="bi bi-check-circle me-2" />Registrar aprovação manual</button></div>}
+                            <div><strong><i className="bi bi-shield-check me-2" />Aprovação do orçamento</strong><p>{ordem.status_orcamento === "APROVADO" ? (aprovacaoManual ? `Registrada manualmente pela oficina em ${formatarData(ordem.data_resposta_orcamento)}.` : `Aprovado pelo cliente no portal em ${formatarData(ordem.data_resposta_orcamento)}.`) : ordem.status_orcamento === "REPROVADO" ? "Este orçamento foi recusado pelo cliente." : "O cliente pode aprovar ou recusar pelo link do WhatsApp, sem login. Se ele já autorizou pessoalmente, registre essa confirmação manualmente."}</p></div>
+                            {pendente && <div className="os-details-approval-actions">{temItensOrcamento ? <button type="button" className="btn btn-success" onClick={onSolicitarAprovacao} disabled={gerandoLinkOrcamento}><i className="bi bi-whatsapp me-2" />{gerandoLinkOrcamento ? "Preparando link..." : "Enviar para o cliente no WhatsApp"}</button> : <button type="button" className="btn btn-primary" onClick={() => onEditar("orcamento")}>Adicionar itens ao orçamento</button>}<button type="button" className="btn btn-outline-primary" onClick={() => setMostrarAprovacao((valor) => !valor)}><i className="bi bi-check-circle me-2" />Registrar aprovação manual</button></div>}
                             {pendente && mostrarAprovacao && <form className="os-details-manual-form" onSubmit={registrarAprovacao}>
                                 <p><strong>Registrar autorização recebida fora do portal</strong></p>
                                 <label className="form-label" htmlFor="os-forma-aprovacao">Como o cliente autorizou? *</label>
@@ -156,10 +158,14 @@ function DetalhesOrdemServico({ ordem, cliente, veiculo, fotos, carregandoFotos,
                     {aba === "historico" && <>
                         <h6 className="os-details-heading">Registros de alterações</h6>
                         <p className="text-muted">Histórico de ações, datas e responsáveis para conferência posterior.</p>
-                        {historico.length ? <div className="os-details-history">{historico.map((item) => <div key={item.id}><time>{formatarData(item.data)}</time><strong>{item.acao}</strong><small>{item.usuario?.nome || "Cliente / sistema"}</small></div>)}</div> : <p className="text-muted">Ainda não há registros.</p>}
+                        {historico.length ? <div className="os-details-history">{historico.map((item) => <div key={item.id}><time>{formatarHorarioLog(item.data_local || item.data)}</time><strong>{item.acao}</strong><small>{item.usuario?.nome || "Cliente / sistema"}</small></div>)}</div> : <p className="text-muted">Ainda não há registros.</p>}
                     </>}
                 </div>
-                <div className="modal-actions os-details-footer"><button type="button" className="btn btn-outline-secondary" onClick={onFechar}>Fechar</button><button type="button" className="btn btn-outline-dark" onClick={onPdf}><i className="bi bi-file-earmark-pdf me-1" />Ver PDF</button><button type="button" className="btn btn-outline-success" disabled={compartilhandoPdf} onClick={onEnviarPdf}><i className="bi bi-whatsapp me-1" />{compartilhandoPdf ? "Preparando..." : "Compartilhar PDF"}</button>{editavel && <button type="button" className="btn btn-primary" onClick={() => onEditar(aba === "resumo" ? "entrada" : aba === "historico" ? "andamento" : aba)}><i className="bi bi-pencil-square me-1" />Editar esta etapa</button>}</div>
+                <div className="modal-actions os-details-footer">
+                    <button type="button" className="btn btn-outline-secondary" onClick={onFechar}>Fechar</button>
+                    <details className="os-details-more"><summary><i className="bi bi-file-earmark-pdf me-1" />Documentos (PDF)</summary><div className="os-details-more-items"><button type="button" className="btn btn-outline-dark" onClick={onPdf}>Visualizar PDF da OS</button><button type="button" className="btn btn-outline-secondary" disabled={compartilhandoPdf} onClick={onEnviarPdf}>{compartilhandoPdf ? "Preparando PDF..." : "Compartilhar PDF da OS"}</button><small>O compartilhamento do PDF é diferente da aprovação do orçamento.</small></div></details>
+                    {editavel && <button type="button" className="btn btn-outline-primary" onClick={() => onEditar(aba === "resumo" ? "entrada" : aba === "historico" ? "andamento" : aba)}><i className="bi bi-pencil-square me-1" />Editar esta etapa</button>}
+                </div>
             </div>
         </div>
     );

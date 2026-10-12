@@ -5892,3 +5892,27 @@ textarea.form-control {
 .orcamento-publico-resultado { display:flex; align-items:center; gap:12px; background:#e5f7ee; color:#135938; border-radius:12px; padding:20px; font-weight:700; line-height:1.5; }
 .orcamento-publico-loading { padding:50px 0; text-align:center; }
 @media (max-width:500px) { .orcamento-publico { padding:0; } .orcamento-publico-card { border-radius:0; min-height:100dvh; padding:22px 18px; box-shadow:none; } .orcamento-publico-acoes { grid-template-columns:1fr; } .orcamento-publico-top img { width:54px; height:54px; } .orcamento-publico-item { gap:9px; } }
+
+/* UI/UX OS: a ação principal fica no contexto em que o usuário está trabalhando. */
+.os-budget-send-guidance { display:flex; gap:14px; align-items:flex-start; padding:16px 18px; border-radius:12px; border:1px solid var(--primary-200); background:var(--primary-50); color:var(--color-text); }
+.os-budget-send-guidance > i { color:var(--primary-700); font-size:1.45rem; margin-top:1px; }
+.os-budget-send-guidance strong { display:block; margin-bottom:5px; font-size:1rem; }
+.os-budget-send-guidance p { margin:0; line-height:1.6; color:var(--color-text-muted); }
+.os-edit-send { font-weight:750; min-height:46px !important; padding-inline:20px; }
+.os-list-primary { font-weight:750; }
+.os-list-actions .btn:focus-visible, .os-edit-footer .btn:focus-visible { outline:3px solid var(--primary-500,#1673cf); outline-offset:2px; }
+@media (max-width:700px) {
+    .os-edit-footer .os-edit-send { order:-1; flex-basis:100%; }
+    .os-budget-send-guidance { padding:12px; }
+    .os-budget-send-guidance > i { display:none; }
+    .os-list-actions .os-list-primary { flex-basis:100%; }
+}
+
+.os-details-more { flex:0 1 auto; min-width:210px; }
+.os-details-more summary { display:flex; cursor:pointer; align-items:center; justify-content:center; min-height:42px; padding:10px 14px; border:1px solid var(--color-border-strong); border-radius:8px; font-weight:650; background:var(--color-surface); color:var(--color-text); }
+.os-details-more summary::-webkit-details-marker { display:none; }
+.os-details-more summary:focus-visible { outline:3px solid var(--primary-500,#1673cf); outline-offset:2px; }
+.os-details-more-items { display:grid; gap:8px; max-width:300px; padding:10px 4px; }
+.os-details-more-items .btn { width:100%; }
+.os-details-more-items small { color:var(--color-text-muted); line-height:1.5; }
+@media (max-width:700px) { .os-details-more { flex:1 1 100%; } .os-details-more-items { max-width:none; } }

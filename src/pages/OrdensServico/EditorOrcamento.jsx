@@ -9,7 +9,7 @@ export default function EditorOrcamento({
     const textoPeca = item => item.manual ? item.descricao_manual : item.peca?.nome || pecas.find(p => Number(p.id) === Number(item.peca_id))?.nome || "Peça";
     const textoServico = item => item.manual ? item.descricao_manual : item.servico?.descricao || servicos.find(s => Number(s.id) === Number(item.servico_id))?.descricao || "Serviço";
     return <div className="col-12 os-budget-editor">
-        <div className="os-subsection-title"><div><h6>Peças e mão de obra</h6><p>Adicione cada item, confira os preços e salve o orçamento antes de enviar ao cliente.</p></div></div>
+        <div className="os-subsection-title"><div><h6>Peças e mão de obra</h6><p>Adicione os itens, confira o total e envie a proposta ao cliente por WhatsApp.</p></div></div>
         <section className="os-budget-section">
             <div className="os-budget-section-head"><h6><i className="bi bi-box-seam me-2" />1. Peças</h6><button type="button" className="btn btn-outline-secondary btn-sm" onClick={atualizarCatalogos}>Atualizar catálogo</button></div>
             <div className="os-budget-fields">
@@ -32,6 +32,6 @@ export default function EditorOrcamento({
             {!itensServico.length ? <p className="os-budget-empty">Nenhum serviço adicionado.</p> : <div className="os-budget-list">{itensServico.map((item, index) => <div className="os-budget-line" key={item.id || `s-${index}`}><div><strong>{textoServico(item)}</strong><small>Mão de obra / serviço</small></div><strong>{moeda(item.valor_servico)}</strong><button type="button" className="btn btn-outline-danger btn-sm" aria-label={`Remover ${textoServico(item)}`} onClick={() => setItensServico(lista => lista.filter((_, i) => i !== index))}><i className="bi bi-trash" /></button></div>)}</div>}
         </section>
         <div className="os-budget-summary"><span>Peças: <strong>{moeda(totalPecas)}</strong><br />Mão de obra: <strong>{moeda(totalServicos)}</strong></span><span>Total do orçamento <strong>{moeda(totalPecas + totalServicos)}</strong></span></div>
-        <p className="os-budget-guidance"><i className="bi bi-info-circle me-2" />{ordemEditando ? "Clique em Salvar alterações. Depois, na visualização da OS, abra Orçamento e envie o link de aprovação ao cliente." : "Crie a OS para salvar o orçamento. Em seguida, abra a OS e envie o link de aprovação."}</p>
+        <div className="os-budget-send-guidance"><i className="bi bi-whatsapp" /><div><strong>Pronto para pedir autorização?</strong><p>Use o botão verde <b>Salvar e enviar pelo WhatsApp</b> no rodapé. O MecEasy salva os valores e abre a mensagem com o link para o cliente aceitar ou recusar sem login. Se ainda estiver preparando os itens, escolha <b>Somente salvar</b>.</p></div></div>
     </div>;
 }

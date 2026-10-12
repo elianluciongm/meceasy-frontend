@@ -433,13 +433,16 @@ function OrdensServico() {
         }
     }
 
-    async function solicitarAprovacaoWhatsApp(ordem) {
+    async function solicitarAprovacaoWhatsApp(ordem, janelaPreparada = null) {
         if (gerandoLinkOrcamento) return;
         const cliente = buscarCliente(ordem);
         const telefone = normalizarTelefoneWhatsApp(cliente?.telefone);
-        if (!telefone) return setErro("Cadastre um telefone com DDD para enviar o orçamento pelo WhatsApp.");
-        // Cria a janela ainda no clique; navegadores bloqueiam popups abertos após await.
-        const aba = window.open("about:blank", "_blank");
+        if (!telefone) {
+            janelaPreparada?.close();
+            return setErro("Cadastre um telefone com DDD para enviar o orçamento pelo WhatsApp.");
+        }
+        // Ao salvar e enviar, a janela foi aberta no clique antes do salvamento assíncrono.
+        const aba = janelaPreparada || window.open("about:blank", "_blank");
         exibirMensagemNaAba(aba, "Preparando orçamento — MecEasy", "Gerando o link seguro do orçamento. Aguarde...");
         try {
             setGerandoLinkOrcamento(true);
@@ -541,11 +544,21 @@ function OrdensServico() {
 
     async function handleSubmit(e) {
         e.preventDefault();
-        try {
-            setSalvando(true); setErro(""); setSucesso("");
-            if (!form.cliente_id || !form.veiculo_id || !form.solicitado.trim()) return setErro("Cliente, veículo e solicitação são obrigatórios.");
-            if (form.status === "CANCELADA" && !form.motivo_cancelamento.trim()) return setErro("Informe o motivo do cancelamento.");
+        if (salvando) return;
+        // A ação vem do botão pressionado; o envio nunca acontece ao salvar normalmente.
+        const enviarOrcamento = e.nativeEvent?.submitter?.value === "enviar_orcamento";
+        setErro(""); setSucesso("");
+        if (!form.cliente_id || !form.veiculo_id || !form.solicitado.trim()) return setErro("Preencha cliente, veículo e solicitação na etapa Entrada.");
+        if (form.status === "CANCELADA" && !form.motivo_cancelamento.trim()) return setErro("Informe o motivo do cancelamento.");
+        if (enviarOrcamento && (itensPeca.length + itensServico.length) === 0) return setErro("Adicione pelo menos uma peça ou serviço antes de enviar o orçamento.");
+        if (enviarOrcamento && (!['PENDENTE', 'ABERTA'].includes(form.status) || (ordemEditando?.status_orcamento || 'PENDENTE') !== 'PENDENTE')) return setErro("Somente orçamentos aguardando aprovação podem ser enviados.");
+        if (enviarOrcamento && !normalizarTelefoneWhatsApp(clientes.find(c => Number(c.id) === Number(form.cliente_id))?.telefone)) return setErro("Para enviar, informe um WhatsApp com DDD no cadastro do cliente.");
 
+        // O navegador exige uma ação direta do usuário para abrir o WhatsApp.
+        const janelaPreparada = enviarOrcamento ? window.open("about:blank", "_blank") : null;
+        if (janelaPreparada) exibirMensagemNaAba(janelaPreparada, "Salvando orçamento — MecEasy", "Salvando os itens da OS para preparar o WhatsApp...");
+        try {
+            setSalvando(true);
             const dados = {
                 cliente_id: Number(form.cliente_id),
                 veiculo_id: Number(form.veiculo_id),
@@ -577,8 +590,8 @@ function OrdensServico() {
             }
 
             const eraEdicao = !!ordemEditando;
-            const reabrir = retornarParaVisualizacao && eraEdicao;
-            const abaParaVoltar = abaEdicao === "entrada" ? "resumo" : abaEdicao;
+            const reabrir = (retornarParaVisualizacao && eraEdicao) || enviarOrcamento;
+            const abaParaVoltar = enviarOrcamento ? "orcamento" : abaEdicao === "entrada" ? "resumo" : abaEdicao;
             setModalAberto(false);
             limparFormulario();
             setRetornarParaVisualizacao(false);
@@ -588,9 +601,19 @@ function OrdensServico() {
                 setAbaVisualizacao(abaParaVoltar);
                 setOrdemVisualizando(ordemSalva);
                 setModalVisualizar(true);
+                // Se o envio foi escolhido, a OS já foi salva e a visualização mostrará o resultado.
+                if (enviarOrcamento) {
+                    await solicitarAprovacaoWhatsApp(ordemSalva, janelaPreparada);
+                }
                 await carregarFotosVistoria(ordemId);
+            } else if (enviarOrcamento) {
+                janelaPreparada?.close();
+                setErro("A OS foi salva, mas não foi possível abrir os detalhes. Abra a ordem para enviar o orçamento.");
             }
-        } catch (error) { setErro(error.response?.data?.mensagem || error.message || "Erro ao salvar ordem de serviço."); }
+        } catch (error) {
+            janelaPreparada?.close();
+            setErro(error.response?.data?.mensagem || error.message || "Erro ao salvar ordem de serviço.");
+        }
         finally { setSalvando(false); }
     }
 
@@ -644,14 +667,17 @@ function OrdensServico() {
                 {lista.map((ordem) => {
                     const cliente = buscarCliente(ordem); const veiculo = buscarVeiculo(ordem); const etapa = obterEtapa(ordem);
                     const editavel = !["ENCERRADA", "CANCELADA"].includes(ordem.status);
+                    const temItensOrcamento = (ordem.pecas_os?.length || 0) + (ordem.servicos_os?.length || 0) > 0;
                     return <tr key={ordem.id}>
                         <td data-label="Ordem"><strong className="os-list-id">OS #{ordem.id}</strong><small className="os-list-date">{ordem.data_criacao ? new Date(ordem.data_criacao).toLocaleDateString("pt-BR") : ""}</small></td>
                         <td data-label="Cliente e veículo"><strong>{cliente?.nome || "-"}</strong><div className="os-list-car"><i className="bi bi-car-front" /> {veiculo?.placa || "-"} · {veiculo?.modelo || "Veículo"}</div></td>
                         <td data-label="Solicitação" className="os-request-cell" title={ordem.solicitado || ""}>{ordem.solicitado || "-"}</td>
                         <td data-label="Situação"><span className={`os-stage-badge ${etapa.classe}`}>{etapa.titulo}</span></td>
                         <td data-label="Orçamento"><strong>{moeda(ordem.valor_total)}</strong><small className="os-list-budget"><span className={classeOrcamento(ordem.status_orcamento)}>{traduzirOrcamento(ordem.status_orcamento)}</span></small></td>
-                        <td data-label="Ações"><div className="os-list-actions"><button type="button" className="btn btn-sm btn-primary" onClick={() => abrirVisualizar(ordem)}><i className="bi bi-eye me-1" />Abrir OS</button>
-                            {editavel && <button type="button" className="btn btn-sm btn-outline-primary" onClick={() => { setRetornarParaVisualizacao(false); abrirEditar(ordem); }}><i className="bi bi-pencil-square me-1" />Editar</button>}
+                        <td data-label="Ações"><div className="os-list-actions">
+                            {etapa.chave === "AGUARDANDO_APROVACAO" ? (temItensOrcamento ? <button type="button" className="btn btn-sm btn-success os-list-primary" disabled={gerandoLinkOrcamento} onClick={() => solicitarAprovacaoWhatsApp(ordem)}><i className="bi bi-whatsapp me-1" />Enviar orçamento</button> : <button type="button" className="btn btn-sm btn-primary os-list-primary" onClick={() => { setRetornarParaVisualizacao(false); abrirEditar(ordem, "orcamento"); }}><i className="bi bi-plus-circle me-1" />Montar orçamento</button>) : <button type="button" className="btn btn-sm btn-primary os-list-primary" onClick={() => abrirVisualizar(ordem)}><i className="bi bi-eye me-1" />Abrir OS</button>}
+                            {etapa.chave === "AGUARDANDO_APROVACAO" && <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => abrirVisualizar(ordem)}><i className="bi bi-eye me-1" />Ver OS</button>}
+                            {editavel && etapa.chave !== "AGUARDANDO_APROVACAO" && <button type="button" className="btn btn-sm btn-outline-primary" onClick={() => { setRetornarParaVisualizacao(false); abrirEditar(ordem); }}><i className="bi bi-pencil-square me-1" />Editar</button>}
                             {ordem.status === "CONCLUIDA" && <button type="button" className="btn btn-sm btn-outline-success" onClick={() => avisarConclusao(ordem)}><i className="bi bi-whatsapp me-1" />Avisar</button>}
                             {podeExcluir && ["PENDENTE", "ABERTA"].includes(ordem.status) && <button type="button" aria-label={`Excluir OS ${ordem.id}`} title="Excluir ordem" className="btn btn-sm btn-outline-danger" onClick={() => deletarOrdem(ordem.id)}><i className="bi bi-trash" /></button>}
                         </div></td>
@@ -728,7 +754,7 @@ function OrdensServico() {
 
             {modalAberto && (
                 <div className="modal-overlay"><div className="modal-box modal-box-xl">
-                    <div className="modal-header-custom"><div><h5>{ordemEditando ? `Editar OS #${ordemEditando.id}` : "Nova ordem de serviço"}</h5><p>Preencha as etapas, confira o orçamento e salve a ordem.</p></div><button className="modal-close" onClick={fecharModal}><i className="bi bi-x-lg"></i></button></div>
+                    <div className="modal-header-custom"><div><h5>{ordemEditando ? `Editar OS #${ordemEditando.id}` : "Nova ordem de serviço"}</h5><p>{({ entrada: "Registre o cliente, o veículo e a vistoria de chegada.", orcamento: "Adicione peças e mão de obra; salve e envie ao cliente em um só passo.", andamento: "Registre diagnósticos e observações apenas para a oficina.", conclusao: "Prepare a conclusão e atualize a situação do serviço." })[abaEdicao]}</p></div><button className="modal-close" onClick={fecharModal}><i className="bi bi-x-lg"></i></button></div>
                     {erro && <div className="alert alert-danger">{erro}</div>}
                     <form onSubmit={handleSubmit}>
                         <nav className="os-edit-tabs" aria-label="Etapas do cadastro da ordem">
@@ -795,8 +821,8 @@ function OrdensServico() {
                                         {form.status !== ordemEditando.status && <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setForm((atual) => ({ ...atual, status: ordemEditando.status, motivo_cancelamento: ordemEditando.motivo_cancelamento || "" }))}>Desfazer mudança</button>}
                                     </div>}
                                     {ordemEditando && form.status !== ordemEditando.status && <div className="os-flow-help"><i className="bi bi-info-circle"></i>Nova situação selecionada: <strong>{obterEtapa({ ...ordemEditando, status: form.status }).titulo}</strong>. Clique em <strong>Salvar alterações</strong> para confirmar.</div>}
-                                    {!ordemEditando && <div className="os-flow-help"><i className="bi bi-info-circle"></i>A nova OS começa aguardando aprovação. Após salvar, abra a OS e escolha entre enviar ao cliente ou registrar a aprovação manual.</div>}
-                                    {ordemEditando && ["PENDENTE", "ABERTA"].includes(ordemEditando.status) && ordemEditando.status_orcamento === "PENDENTE" && <div className="os-flow-help"><i className="bi bi-hourglass-split"></i>Aprovação pendente: salve o orçamento e abra a aba Orçamento na visualização da OS para enviar ao cliente ou registrar a autorização manual.</div>}
+                                    {!ordemEditando && <div className="os-flow-help"><i className="bi bi-info-circle"></i>A nova OS começa aguardando aprovação. Na etapa Orçamento você pode salvar e abrir o WhatsApp em um só clique.</div>}
+                                    {ordemEditando && ["PENDENTE", "ABERTA"].includes(ordemEditando.status) && ordemEditando.status_orcamento === "PENDENTE" && <div className="os-flow-help"><i className="bi bi-hourglass-split"></i>Aprovação pendente: na etapa Orçamento clique em "Salvar e enviar pelo WhatsApp" ou use a aprovação manual na visualização.</div>}
                                 </div>
                             </div>
                             {form.status === "CANCELADA" && <div className="col-12"><label className="form-label">Motivo do cancelamento *</label><textarea name="motivo_cancelamento" className="form-control" rows="2" value={form.motivo_cancelamento} onChange={handleChange} placeholder="Informe por que esta OS está sendo cancelada" /></div>}
@@ -808,7 +834,8 @@ function OrdensServico() {
                         <div className="modal-actions os-edit-footer">
                             <button type="button" className="btn btn-outline-secondary" onClick={fecharModal}>Cancelar</button>
                             {abaEdicao !== "conclusao" && <button type="button" className="btn btn-outline-primary" onClick={() => setAbaEdicao(({ entrada: "orcamento", orcamento: "andamento", andamento: "conclusao" })[abaEdicao])}>Próxima etapa <i className="bi bi-arrow-right" /></button>}
-                            <button type="submit" className="btn btn-primary" disabled={salvando}>{salvando ? "Salvando..." : ordemEditando ? "Salvar alterações" : "Criar ordem"}</button>
+                            <button type="submit" className="btn btn-outline-primary" disabled={salvando}>{salvando ? "Salvando..." : ordemEditando ? "Somente salvar" : "Criar sem enviar"}</button>
+                            {abaEdicao === "orcamento" && ["PENDENTE", "ABERTA"].includes(form.status) && (ordemEditando?.status_orcamento || "PENDENTE") === "PENDENTE" && <button type="submit" name="acao" value="enviar_orcamento" className="btn btn-success os-edit-send" disabled={salvando || gerandoLinkOrcamento}><i className="bi bi-whatsapp me-2" />{salvando ? "Salvando..." : "Salvar e enviar pelo WhatsApp"}</button>}
                         </div>
                     </form>
                 </div></div>
