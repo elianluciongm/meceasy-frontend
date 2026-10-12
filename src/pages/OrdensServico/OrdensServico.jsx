@@ -5,6 +5,7 @@ import { normalizarTelefoneWhatsApp, montarLinkWhatsApp } from "../../services/w
 import { useAtualizacaoTempoReal } from "../../services/adminRealtime";
 import { useAuth } from "../../context/AuthContext";
 import { confirmarExclusao } from "../../services/confirmacao";
+import DetalhesOrdemServico from "./DetalhesOrdemServico";
 
 const FORM_INICIAL = {
     cliente_id: "",
@@ -41,6 +42,8 @@ function OrdensServico() {
 
     const [modalAberto, setModalAberto] = useState(false);
     const [modalVisualizar, setModalVisualizar] = useState(false);
+    const [abaEdicao, setAbaEdicao] = useState("entrada");
+    const [aprovandoManual, setAprovandoManual] = useState(false);
     const [ordemEditando, setOrdemEditando] = useState(null);
     const [ordemVisualizando, setOrdemVisualizando] = useState(null);
     const [form, setForm] = useState(FORM_INICIAL);
@@ -125,11 +128,13 @@ function OrdensServico() {
     }
 
     function abrirNova() {
+        setAbaEdicao("entrada");
         limparFormulario();
         setErro(""); setSucesso(""); setModalAberto(true);
     }
 
-    async function abrirEditar(ordem) {
+    async function abrirEditar(ordem, abaInicial = "entrada") {
+        setAbaEdicao(abaInicial);
         setOrdemEditando(ordem);
         setErro(""); setSucesso("");
         setForm({
@@ -167,6 +172,7 @@ function OrdensServico() {
             };
         }));
         setFotosPendentes([]);
+        setFotosVistoria([]);
         setFotoInputKey(Date.now());
         setModalAberto(true);
         await carregarFotosVistoria(ordem.id);
@@ -174,6 +180,7 @@ function OrdensServico() {
 
     async function abrirVisualizar(ordem) {
         setOrdemVisualizando(ordem);
+        setFotosVistoria([]);
         setModalVisualizar(true);
         setErro("");
         setLinkWhatsAppManual("");
@@ -403,6 +410,43 @@ function OrdensServico() {
         }
     }
 
+    function solicitarAprovacaoWhatsApp(ordem) {
+        const cliente = buscarCliente(ordem);
+        const telefone = normalizarTelefoneWhatsApp(cliente?.telefone);
+        if (!telefone) {
+            setErro("Cadastre um telefone com DDD para enviar o orçamento pelo WhatsApp.");
+            return;
+        }
+        const veiculo = buscarVeiculo(ordem);
+        const mensagem = `Olá, ${cliente?.nome || "cliente"}! O orçamento da OS #${ordem.id}, referente ao veículo ${veiculo?.placa || "cadastrado"}, está disponível para sua análise.\n\nValor: ${moeda(ordem.valor_total)}.\n\nPara consultar as peças e serviços e aprovar ou reprovar, acesse o portal do cliente: https://meceasy.com.br/cliente/login\n\nUse seu CPF/CNPJ e o código enviado ao e-mail cadastrado. O orçamento só será aprovado quando você confirmar no portal.`;
+        const link = montarLinkWhatsApp(telefone, mensagem, { mobile: dispositivoMovel() });
+        setErro("");
+        setLinkWhatsAppManual(link);
+        const aba = window.open(link, "_blank");
+        if (aba) aba.opener = null;
+        else setErro("O navegador bloqueou o WhatsApp. Utilize o botão 'Abrir WhatsApp' acima.");
+    }
+
+    async function registrarAprovacaoManual(dados) {
+        if (!ordemVisualizando || aprovandoManual) return false;
+        try {
+            setAprovandoManual(true);
+            setErro("");
+            const response = await api.post(`/ordens-servico/${ordemVisualizando.id}/aprovar-manualmente`, dados);
+            const atualizada = response.data?.ordem_servico;
+            if (!atualizada) throw new Error("A aprovação foi registrada, mas não foi possível atualizar os detalhes. Reabra a OS.");
+            setOrdemVisualizando(atualizada);
+            setSucesso("Orçamento aprovado manualmente. Serviço em andamento.");
+            await carregarDados();
+            return true;
+        } catch (error) {
+            setErro(error.response?.data?.mensagem || error.message || "Falha ao registrar aprovação manual.");
+            return false;
+        } finally {
+            setAprovandoManual(false);
+        }
+    }
+
     function avisarConclusao(ordem) {
         const cliente = buscarCliente(ordem);
         const veiculo = buscarVeiculo(ordem);
@@ -555,7 +599,6 @@ function OrdensServico() {
     }
 
     const logsEdicao = [...(ordemEditando?.logs || [])].sort((a, b) => new Date(b.data) - new Date(a.data));
-    const logsVisualizacao = [...(ordemVisualizando?.logs || [])].sort((a, b) => new Date(b.data) - new Date(a.data));
 
     return (
         <div>
@@ -583,55 +626,42 @@ function OrdensServico() {
                 {carregando ? <p className="text-muted">Carregando...</p> : renderTabela(ordensOrdenadas, "Nenhuma ordem de serviço encontrada com os filtros atuais.")}
             </div>
 
-            {modalVisualizar && ordemVisualizando && (
-                <div className="modal-overlay"><div className="modal-box modal-box-xl">
-                    <div className="modal-header-custom"><div><h5>Visualizar OS #{ordemVisualizando.id}</h5><p>Consulta completa, sem alterar os dados da ordem.</p></div><button className="modal-close" onClick={() => { setModalVisualizar(false); setOrdemVisualizando(null); }}><i className="bi bi-x-lg"></i></button></div>
-                    {erro && <div className="alert alert-danger mx-3 mt-3 mb-0" role="alert">{erro}</div>}
-                    {linkWhatsAppManual && <div className="alert alert-info mx-3 mt-3 mb-0" role="status">Mensagem preparada. Caso a nova aba não tenha aberto, <a href={linkWhatsAppManual} target="_blank" rel="noopener noreferrer" className="btn btn-sm btn-success ms-2"><i className="bi bi-whatsapp me-1"></i>Abrir WhatsApp</a></div>}
-                    <div className="modal-form-area">
-                        <div className="os-view-header">
-                            <div><span>Etapa da OS</span><strong className={`os-stage-badge ${obterEtapa(ordemVisualizando).classe}`}>{obterEtapa(ordemVisualizando).titulo}</strong></div>
-                            <div><span>Orçamento</span><strong><span className={classeOrcamento(ordemVisualizando.status_orcamento)}>{traduzirOrcamento(ordemVisualizando.status_orcamento)}</span></strong></div>
-                            <div><span>Valor total</span><strong>{moeda(ordemVisualizando.valor_total)}</strong></div>
-                        </div>
-                        <div className="detail-grid mb-4">
-                            <div><span>Cliente</span><strong>{buscarCliente(ordemVisualizando)?.nome || "-"}</strong></div>
-                            <div><span>Veículo</span><strong>{buscarVeiculo(ordemVisualizando)?.placa || "-"} — {buscarVeiculo(ordemVisualizando)?.modelo || ""}</strong></div>
-                            <div><span>Abertura</span><strong>{new Date(ordemVisualizando.data_criacao || ordemVisualizando.created_at).toLocaleString("pt-BR")}</strong></div>
-                            <div><span>Responsável pela abertura</span><strong>{ordemVisualizando.usuario?.nome || "-"}</strong></div>
-                        </div>
-                        <div className="info-panel mb-3"><strong>Solicitação do cliente</strong><p>{ordemVisualizando.solicitado}</p></div>
-                        <div className="info-panel mb-3"><strong>Diagnósticos e observações acumulados</strong><pre className="os-notes-history">{ordemVisualizando.observacoes || "Nenhum diagnóstico/observação registrado."}</pre></div>
-                        <div className="info-panel mb-4"><strong>Conclusão</strong><p>{ordemVisualizando.conclusao || "Ainda não registrada."}</p></div>
-
-                        <div className="row g-4">
-                            <div className="col-lg-6"><h6 className="fw-bold">Peças</h6>{!(ordemVisualizando.pecas_os || []).length ? <p className="text-muted small">Nenhuma peça.</p> : <div className="table-responsive"><table className="table table-sm"><thead><tr><th>Peça</th><th>Qtd.</th><th>Subtotal</th></tr></thead><tbody>{ordemVisualizando.pecas_os.map((i) => {
-                                const manual = i.peca?.nome?.startsWith("[Compra direta] ");
-                                const nome = manual ? i.peca.nome.replace("[Compra direta] ", "") : i.peca?.nome;
-                                return <tr key={i.id}><td>{nome || "-"} {manual && <span className="badge bg-info text-dark">Compra direta</span>}</td><td>{i.quantidade}</td><td>{moeda(Number(i.quantidade) * Number(i.valor_unitario))}</td></tr>;
-                            })}</tbody></table></div>}</div>
-                            <div className="col-lg-6"><h6 className="fw-bold">Serviços</h6>{!(ordemVisualizando.servicos_os || []).length ? <p className="text-muted small">Nenhum serviço.</p> : <div className="table-responsive"><table className="table table-sm"><thead><tr><th>Serviço</th><th>Valor</th></tr></thead><tbody>{ordemVisualizando.servicos_os.map((i) => {
-                                const manual = i.servico?.descricao?.startsWith("[Avulso] ");
-                                const descricao = manual ? i.servico.descricao.replace("[Avulso] ", "") : i.servico?.descricao;
-                                return <tr key={i.id}><td>{descricao || "-"} {manual && <span className="badge bg-info text-dark">Avulso</span>}</td><td>{moeda(i.valor_servico)}</td></tr>;
-                            })}</tbody></table></div>}</div>
-                        </div>
-
-                        <hr /><h6 className="fw-bold">Vistoria de chegada</h6><p className="text-muted small">As imagens documentam o estado do veículo na chegada à oficina e, depois de salvas, não podem ser excluídas ou substituídas.</p>
-                        {carregandoFotos ? <p>Carregando fotos...</p> : fotosVistoria.length === 0 ? <p className="text-muted small">Nenhuma foto cadastrada.</p> : <div className="os-vistoria-preview-grid">{fotosVistoria.map((foto) => <div className="os-vistoria-preview-card" key={foto.id}><a href={montarUrlFoto(foto.caminho_arquivo)} target="_blank" rel="noreferrer"><img src={montarUrlFoto(foto.caminho_arquivo)} alt="Vistoria de chegada" /></a></div>)}</div>}
-
-                        <hr /><h6 className="fw-bold">Histórico da OS</h6>{logsVisualizacao.length === 0 ? <p className="text-muted small">Nenhum log.</p> : <div className="table-responsive"><table className="table table-sm"><thead><tr><th>Data</th><th>Ação</th><th>Responsável</th></tr></thead><tbody>{logsVisualizacao.map((log) => <tr key={log.id}><td className="text-nowrap">{new Date(log.data).toLocaleString("pt-BR")}</td><td>{log.acao}</td><td>{log.usuario?.nome || "Cliente / sistema"}</td></tr>)}</tbody></table></div>}
-                    </div>
-                    <div className="modal-actions"><button className="btn btn-outline-secondary" onClick={() => setModalVisualizar(false)}>Fechar</button><button className="btn btn-outline-dark" onClick={() => visualizarPdf(ordemVisualizando.id)}><i className="bi bi-file-earmark-pdf"></i>PDF</button><button className="btn btn-outline-success" onClick={() => enviarPdfWhatsApp(ordemVisualizando)} disabled={compartilhandoPdf}><i className="bi bi-whatsapp"></i>{compartilhandoPdf ? "Preparando PDF..." : "Enviar"}</button>{!["ENCERRADA", "CANCELADA"].includes(ordemVisualizando.status) && <button className="btn btn-primary" onClick={() => { setModalVisualizar(false); abrirEditar(ordemVisualizando); }}>Editar OS</button>}</div>
-                </div></div>
-            )}
+            {modalVisualizar && ordemVisualizando && <DetalhesOrdemServico
+                key={ordemVisualizando.id}
+                ordem={ordemVisualizando}
+                cliente={buscarCliente(ordemVisualizando)}
+                veiculo={buscarVeiculo(ordemVisualizando)}
+                fotos={fotosVistoria}
+                carregandoFotos={carregandoFotos}
+                montarUrlFoto={montarUrlFoto}
+                moeda={moeda}
+                erro={erro}
+                compartilhandoPdf={compartilhandoPdf}
+                linkWhatsAppManual={linkWhatsAppManual}
+                aprovandoManual={aprovandoManual}
+                onFechar={() => { setModalVisualizar(false); setOrdemVisualizando(null); setErro(""); }}
+                onEditar={(aba = "entrada") => { setModalVisualizar(false); abrirEditar(ordemVisualizando, aba); }}
+                onPdf={() => visualizarPdf(ordemVisualizando.id)}
+                onEnviarPdf={() => enviarPdfWhatsApp(ordemVisualizando)}
+                onSolicitarAprovacao={() => solicitarAprovacaoWhatsApp(ordemVisualizando)}
+                onAprovarManual={registrarAprovacaoManual}
+            />}
 
             {modalAberto && (
                 <div className="modal-overlay"><div className="modal-box modal-box-xl">
-                    <div className="modal-header-custom"><div><h5>{ordemEditando ? `Editar OS #${ordemEditando.id}` : "Nova ordem de serviço"}</h5><p>O fluxo da OS, orçamento, diagnóstico, peças, serviços e vistoria ficam concentrados aqui.</p></div><button className="modal-close" onClick={fecharModal}><i className="bi bi-x-lg"></i></button></div>
+                    <div className="modal-header-custom"><div><h5>{ordemEditando ? `Editar OS #${ordemEditando.id}` : "Nova ordem de serviço"}</h5><p>Preencha as etapas, confira o orçamento e salve a ordem.</p></div><button className="modal-close" onClick={fecharModal}><i className="bi bi-x-lg"></i></button></div>
                     {erro && <div className="alert alert-danger">{erro}</div>}
                     <form onSubmit={handleSubmit}>
-                        <div className="row g-3 modal-form-area">
+                        <nav className="os-edit-tabs" aria-label="Etapas do cadastro da ordem">
+                            {[
+                                { id: "entrada", titulo: "1. Entrada", icon: "bi-car-front" },
+                                { id: "orcamento", titulo: "2. Orçamento", icon: "bi-receipt" },
+                                { id: "vistoria", titulo: "3. Vistoria (opcional)", icon: "bi-camera" },
+                                { id: "andamento", titulo: "4. Andamento", icon: "bi-check-circle" },
+                            ].map((item) => <button type="button" key={item.id} className={abaEdicao === item.id ? "os-edit-tab ativo" : "os-edit-tab"} onClick={() => setAbaEdicao(item.id)}><i className={`bi ${item.icon}`} /> {item.titulo}</button>)}
+                        </nav>
+                        <div className="row g-3 modal-form-area os-edit-form-area">
+                            {abaEdicao === "entrada" && <>
                             <div className="col-12"><div className="os-subsection-title"><div><h6>Cliente e veículo</h6><p>Cadastre sem sair da OS quando o cliente ou veículo ainda não existir.</p></div></div></div>
                             <div className="col-md-6">
                                 <label className="form-label">Cliente *</label>
@@ -649,9 +679,9 @@ function OrdensServico() {
                             <div className="col-12"><label className="form-label">Solicitação do cliente *</label><textarea name="solicitado" className="form-control" rows="3" value={form.solicitado} onChange={handleChange} placeholder="Descreva a solicitação do cliente, sintomas relatados e o motivo da entrada do veículo" /></div>
                             {ordemEditando && <div className="col-12"><label className="form-label">Diagnósticos / observações já registrados</label><pre className="os-notes-history form-control-like">{ordemEditando.observacoes || "Ainda não há registros de diagnóstico ou observações."}</pre></div>}
                             <div className="col-12"><label className="form-label">{ordemEditando ? "Novo diagnóstico / observação" : "Diagnóstico / observações iniciais"}</label><textarea name="nova_observacao" className="form-control" rows="3" value={form.nova_observacao} onChange={handleChange} placeholder="Registre o diagnóstico encontrado, testes realizados, andamento do serviço ou observações importantes para os demais mecânicos" /><div className="form-text">Ao salvar uma OS existente, esta anotação é acrescentada ao histórico com data e responsável; os registros anteriores não são apagados.</div></div>
-                            <div className="col-12"><label className="form-label">Conclusão do serviço</label><textarea name="conclusao" className="form-control" rows="3" value={form.conclusao} onChange={handleChange} disabled={ordemEditando?.status !== "CONCLUIDA"} placeholder={ordemEditando?.status === "CONCLUIDA" ? "Descreva o que foi realizado, resultado final e orientações ao cliente" : "Este campo é liberado somente depois que a OS for marcada como concluída"} />{ordemEditando?.status !== "CONCLUIDA" && <div className="form-text">Primeiro marque e salve a OS como concluída. Depois reabra a OS para registrar a conclusão final.</div>}</div>
-
-                            <div className="col-12"><hr /><div className="os-subsection-title"><div><h6>Fluxo da OS e orçamento</h6><p>O orçamento é respondido pelo cliente. Ao aprovar, a OS entra em andamento; depois a oficina registra a conclusão e o encerramento.</p></div></div></div>
+                            </>}
+                            {abaEdicao === "andamento" && <>
+                            <div className="col-12"><hr /><div className="os-subsection-title"><div><h6>Fluxo da OS e orçamento</h6><p>A aprovação pode ser feita pelo portal do cliente ou registrada manualmente na visualização da OS. Depois da aprovação, marque a conclusão e o encerramento.</p></div></div></div>
                             <div className="col-12">
                                 <div className="os-flow-panel">
                                     <div className="os-flow-current"><span>Etapa atual</span><strong className={`os-stage-badge ${obterEtapa({ ...(ordemEditando || {}), status: form.status, status_orcamento: ordemEditando?.status_orcamento || "PENDENTE" }).classe}`}>{obterEtapa({ ...(ordemEditando || {}), status: form.status, status_orcamento: ordemEditando?.status_orcamento || "PENDENTE" }).titulo}</strong></div>
@@ -664,12 +694,16 @@ function OrdensServico() {
                                         {!["CONCLUIDA", "ENCERRADA", "CANCELADA"].includes(ordemEditando.status) && <button type="button" className={`btn btn-sm ${form.status === "CANCELADA" ? "btn-danger" : "btn-outline-danger"}`} onClick={() => definirStatus("CANCELADA")}><i className="bi bi-x-circle"></i>Cancelar OS</button>}
                                         {form.status !== ordemEditando.status && <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setForm((atual) => ({ ...atual, status: ordemEditando.status, motivo_cancelamento: ordemEditando.motivo_cancelamento || "" }))}>Desfazer mudança</button>}
                                     </div>}
-                                    {!ordemEditando && <div className="os-flow-help"><i className="bi bi-info-circle"></i>A nova OS será criada como pendente e ficará aguardando a resposta do orçamento. Quando o cliente aprovar, ela passa para em andamento.</div>}
-                                    {ordemEditando && ["PENDENTE", "ABERTA"].includes(ordemEditando.status) && ordemEditando.status_orcamento === "PENDENTE" && <div className="os-flow-help"><i className="bi bi-hourglass-split"></i>O cliente ainda precisa aprovar o orçamento. Quando houver aprovação, a OS passará para em andamento.</div>}
+                                    {!ordemEditando && <div className="os-flow-help"><i className="bi bi-info-circle"></i>A nova OS começa aguardando aprovação. Após salvar, abra a OS e escolha entre enviar ao cliente ou registrar a aprovação manual.</div>}
+                                    {ordemEditando && ["PENDENTE", "ABERTA"].includes(ordemEditando.status) && ordemEditando.status_orcamento === "PENDENTE" && <div className="os-flow-help"><i className="bi bi-hourglass-split"></i>Aprovação pendente: salve o orçamento e abra a aba Orçamento na visualização da OS para enviar ao cliente ou registrar a autorização manual.</div>}
                                 </div>
                             </div>
                             {form.status === "CANCELADA" && <div className="col-12"><label className="form-label">Motivo do cancelamento *</label><textarea name="motivo_cancelamento" className="form-control" rows="2" value={form.motivo_cancelamento} onChange={handleChange} placeholder="Informe por que esta OS está sendo cancelada" /></div>}
+                            <div className="col-12"><label className="form-label">Conclusão do serviço</label><textarea name="conclusao" className="form-control" rows="3" value={form.conclusao} onChange={handleChange} disabled={ordemEditando?.status !== "CONCLUIDA"} placeholder={ordemEditando?.status === "CONCLUIDA" ? "Descreva o que foi realizado, resultado final e orientações ao cliente" : "Este campo é liberado somente depois que a OS for marcada como concluída"} />{ordemEditando?.status !== "CONCLUIDA" && <div className="form-text">Primeiro marque e salve a OS como concluída. Depois reabra a OS para registrar a conclusão final.</div>}</div>
 
+
+                            </>}
+                            {abaEdicao === "orcamento" && <>
                             <div className="col-12"><hr /><div className="os-subsection-title"><div><h6>Peças da ordem de serviço</h6><p>Use o estoque quando houver saldo. Se a oficina comprar uma peça diretamente para esta OS, cadastre como manual — ela entra no orçamento e fica identificada no log como compra direta.</p></div><div className="os-subsection-actions"><button type="button" className="btn btn-outline-secondary btn-sm" onClick={atualizarCatalogos}><i className="bi bi-arrow-clockwise"></i>Atualizar lista</button><button type="button" className="btn btn-outline-primary btn-sm" onClick={() => window.open("/pecas", "_blank")}><i className="bi bi-box-seam"></i>Abrir cadastro de peças</button></div></div></div>
                             <div className="col-md-3"><label className="form-label">Origem da peça</label><select className="form-select" value={itemPecaForm.tipo} onChange={(e) => setItemPecaForm({ ...PECA_INICIAL, tipo: e.target.value })}><option value="ESTOQUE">Peça do estoque</option><option value="MANUAL">Compra direta / manual</option></select></div>
                             {itemPecaForm.tipo === "ESTOQUE" ? <div className="col-md-4"><label className="form-label">Peça</label><select className="form-select" value={itemPecaForm.peca_id} onChange={(e) => setItemPecaForm({ ...itemPecaForm, peca_id: e.target.value })}><option value="">Selecione</option>{pecas.map((p) => <option key={p.id} value={p.id}>{p.nome} (estoque: {p.quantidade})</option>)}</select></div> : <div className="col-md-4"><label className="form-label">Descrição da peça</label><input className="form-control" value={itemPecaForm.descricao_manual} onChange={(e) => setItemPecaForm({ ...itemPecaForm, descricao_manual: e.target.value })} placeholder="Ex.: Sensor comprado na autopeças" /></div>}
@@ -685,14 +719,23 @@ function OrdensServico() {
                             <div className="col-md-1 d-flex align-items-end"><button type="button" className="btn btn-outline-primary w-100" onClick={adicionarServico}><i className="bi bi-plus-lg"></i></button></div>
                             <div className="col-12">{itensServico.length === 0 ? <div className="text-muted small">Nenhum serviço adicionado.</div> : <div className="table-responsive"><table className="table table-sm align-middle"><thead><tr><th>Serviço</th><th>Origem</th><th>Valor</th><th></th></tr></thead><tbody>{itensServico.map((i, idx) => <tr key={i.id || `s-${idx}`}><td>{i.manual ? i.descricao_manual : (i.servico?.descricao || servicos.find((s) => Number(s.id) === Number(i.servico_id))?.descricao)}</td><td>{i.manual ? <span className="badge bg-info text-dark">Manual / avulso</span> : <span className="badge bg-light text-dark border">Catálogo</span>}</td><td>{moeda(i.valor_servico)}</td><td className="text-end"><button type="button" className="btn btn-sm btn-outline-danger" onClick={() => setItensServico((atual) => atual.filter((_, n) => n !== idx))}>Remover</button></td></tr>)}</tbody></table></div>}</div>
 
-                            <div className="col-12"><hr /><div className="os-subsection-title"><div><h6>Vistoria de chegada</h6><p>Registre visualmente como o veículo chegou à oficina. Essas imagens protegem cliente e oficina em caso de dúvida sobre riscos, avarias ou estado anterior do veículo.</p></div></div></div>
+                            </>}
+                            {abaEdicao === "vistoria" && <>
+                            <div className="col-12"><hr /><div className="os-subsection-title"><div><h6>Vistoria de chegada</h6><p>Etapa opcional: tire fotos assim que o veículo chegar, antes de iniciar o serviço. As imagens ajudam a documentar riscos e avarias que já existiam.</p></div></div></div>
                             <div className="col-12"><div className="alert alert-info mb-3"><i className="bi bi-shield-check me-2"></i><strong>Registro permanente:</strong> depois que uma foto da vistoria é salva, ela não pode ser excluída ou substituída. Novas fotos podem ser adicionadas para complementar o registro.</div></div>
-                            <div className="col-12"><label className="form-label">Adicionar imagens</label><input key={fotoInputKey} type="file" accept="image/jpeg,image/png,image/webp" multiple className="form-control" onChange={handleSelecionarFotos} />{fotosPendentes.length > 0 && <div className="small text-muted mt-2">{fotosPendentes.length} nova(s) foto(s) pronta(s) ({(fotosPendentes.reduce((total, item) => total + item.file.size, 0) / 1024 / 1024).toFixed(1)} MB). O original será preservado e a visualização será otimizada na VPS.</div>}</div>
+                            {(!ordemEditando || (["PENDENTE", "ABERTA"].includes(ordemEditando.status) && ordemEditando.status_orcamento === "PENDENTE")) ? <div className="col-12"><label className="form-label">Adicionar imagens</label><input key={fotoInputKey} type="file" accept="image/jpeg,image/png,image/webp" multiple className="form-control" onChange={handleSelecionarFotos} />{fotosPendentes.length > 0 && <div className="small text-muted mt-2">{fotosPendentes.length} nova(s) foto(s) pronta(s) ({(fotosPendentes.reduce((total, item) => total + item.file.size, 0) / 1024 / 1024).toFixed(1)} MB). O original será preservado e a visualização será otimizada na VPS.</div>}</div> : <div className="col-12"><div className="alert alert-secondary">A vistoria de chegada é somente para consulta após a aprovação do orçamento ou o início do serviço.</div></div>}
                             {ordemEditando && <div className="col-12">{carregandoFotos ? <p>Carregando fotos...</p> : fotosVistoria.length === 0 ? <p className="text-muted small">Nenhuma foto cadastrada.</p> : <div className="os-vistoria-preview-grid">{fotosVistoria.map((foto) => <div className="os-vistoria-preview-card" key={foto.id}><a href={montarUrlFoto(foto.caminho_arquivo)} target="_blank" rel="noreferrer"><img src={montarUrlFoto(foto.caminho_arquivo)} alt="Vistoria" /></a></div>)}</div>}</div>}
 
+                            </>}
+                            {abaEdicao === "andamento" && <>
                             {ordemEditando && <div className="col-12"><hr /><h6 className="fw-bold">Histórico da OS</h6>{logsEdicao.length === 0 ? <p className="text-muted small">Nenhum log registrado para esta OS.</p> : <div className="table-responsive"><table className="table table-sm"><thead><tr><th>Data</th><th>Ação</th><th>Responsável</th></tr></thead><tbody>{logsEdicao.map((log) => <tr key={log.id}><td className="text-nowrap">{new Date(log.data).toLocaleString("pt-BR")}</td><td>{log.acao}</td><td>{log.usuario?.nome || "Cliente / sistema"}</td></tr>)}</tbody></table></div>}</div>}
+                            </>}
                         </div>
-                        <div className="modal-actions"><button type="button" className="btn btn-outline-secondary" onClick={fecharModal}>Cancelar</button><button type="submit" className="btn btn-primary" disabled={salvando}>{salvando ? "Salvando..." : "Salvar OS"}</button></div>
+                        <div className="modal-actions os-edit-footer">
+                            <button type="button" className="btn btn-outline-secondary" onClick={fecharModal}>Cancelar</button>
+                            {abaEdicao !== "andamento" && <button type="button" className="btn btn-outline-primary" onClick={() => setAbaEdicao(({ entrada: "orcamento", orcamento: "vistoria", vistoria: "andamento" })[abaEdicao])}>Próxima etapa <i className="bi bi-arrow-right" /></button>}
+                            <button type="submit" className="btn btn-primary" disabled={salvando}>{salvando ? "Salvando..." : ordemEditando ? "Salvar alterações" : "Criar ordem"}</button>
+                        </div>
                     </form>
                 </div></div>
             )}

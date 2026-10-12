@@ -1,0 +1,155 @@
+import { useState } from "react";
+
+const ABAS = [
+    { id: "resumo", titulo: "Atendimento", icone: "bi-clipboard-check" },
+    { id: "orcamento", titulo: "Orçamento", icone: "bi-receipt" },
+    { id: "vistoria", titulo: "Vistoria", icone: "bi-camera" },
+    { id: "historico", titulo: "Histórico", icone: "bi-clock-history" },
+];
+
+const FORMAS = [
+    { value: "PRESENCIAL", label: "Conversa presencial com o cliente" },
+    { value: "TELEFONE", label: "Ligação telefônica" },
+    { value: "WHATSAPP", label: "Conversa pelo WhatsApp" },
+];
+
+function formatarData(data) {
+    if (!data) return "Não registrada";
+    const valor = new Date(data);
+    return Number.isNaN(valor.getTime()) ? "Não registrada" : valor.toLocaleString("pt-BR");
+}
+
+function descricaoPeca(item) {
+    return (item.peca?.nome || `Peça #${item.peca_id}`).replace(/^\[Compra direta\] /, "");
+}
+
+function descricaoServico(item) {
+    return (item.servico?.descricao || `Serviço #${item.servico_id}`).replace(/^\[Avulso\] /, "");
+}
+
+function obterSituacao(ordem) {
+    switch (ordem.status) {
+        case "CANCELADA": return { texto: "Atendimento cancelado", classe: "os-stage-cancelada", dica: "Esta ordem foi cancelada. Consulte o motivo no atendimento." };
+        case "ENCERRADA": return { texto: "Veículo entregue / OS encerrada", classe: "os-stage-encerrada", dica: "Atendimento finalizado. O documento permanece disponível para consulta." };
+        case "CONCLUIDA": return { texto: "Serviço concluído", classe: "os-stage-concluida", dica: "O serviço terminou. O próximo passo é entregar o veículo e encerrar a ordem." };
+        case "EM_ANDAMENTO": return { texto: "Serviço em andamento", classe: "os-stage-andamento", dica: "Orçamento aprovado. Registre o andamento e depois conclua o serviço." };
+        default: return { texto: "Aguardando aprovação", classe: "os-stage-pendente", dica: "Confira peças e serviços no orçamento e peça a autorização do cliente." };
+    }
+}
+
+function DetalhesOrdemServico({ ordem, cliente, veiculo, fotos, carregandoFotos, montarUrlFoto, moeda,
+    erro, compartilhandoPdf, linkWhatsAppManual, onFechar, onEditar, onPdf, onEnviarPdf,
+    onSolicitarAprovacao, onAprovarManual, aprovandoManual }) {
+    const [aba, setAba] = useState("resumo");
+    const [mostrarAprovacao, setMostrarAprovacao] = useState(false);
+    const [forma, setForma] = useState("");
+    const [observacao, setObservacao] = useState("");
+    const [confirmado, setConfirmado] = useState(false);
+    const situacao = obterSituacao(ordem);
+    const pendente = ["PENDENTE", "ABERTA"].includes(ordem.status) && (ordem.status_orcamento || "PENDENTE") === "PENDENTE";
+    const pecas = ordem.pecas_os || [];
+    const servicos = ordem.servicos_os || [];
+    const historico = [...(ordem.logs || [])].sort((a, b) => new Date(b.data) - new Date(a.data));
+    const aprovacaoManual = historico.find((registro) => registro.acao?.startsWith("ORÇAMENTO APROVADO MANUALMENTE"));
+    const valorPecas = pecas.reduce((s, item) => s + Number(item.quantidade || 0) * Number(item.valor_unitario || 0), 0);
+    const valorServicos = servicos.reduce((s, item) => s + Number(item.valor_servico || 0), 0);
+    const valorOrcamento = moeda(ordem.valor_total);
+    const editavel = !["ENCERRADA", "CANCELADA"].includes(ordem.status);
+
+    async function registrarAprovacao(evento) {
+        evento.preventDefault();
+        if (!forma || !confirmado || aprovandoManual) return;
+        const sucesso = await onAprovarManual({ forma_confirmacao: forma, observacao });
+        if (sucesso) {
+            setMostrarAprovacao(false);
+            setConfirmado(false);
+            setForma("");
+            setObservacao("");
+        }
+    }
+
+    return (
+        <div className="modal-overlay" role="presentation">
+            <div className="modal-box modal-box-xl os-details-dialog" role="dialog" aria-modal="true" aria-label={`Ordem de serviço ${ordem.id}`}>
+                <div className="modal-header-custom os-details-top">
+                    <div><h5>Ordem de serviço #{ordem.id}</h5><p>{veiculo?.placa || "Sem placa"} • {veiculo?.modelo || "Veículo não informado"} • {cliente?.nome || "Cliente não informado"}</p></div>
+                    <button type="button" className="modal-close" aria-label="Fechar ordem de serviço" onClick={onFechar}><i className="bi bi-x-lg" /></button>
+                </div>
+                {erro && <div className="alert alert-danger" role="alert">{erro}</div>}
+                {linkWhatsAppManual && <div className="alert alert-info" role="status">O navegador pode ter bloqueado a abertura. <a className="btn btn-sm btn-success" href={linkWhatsAppManual} target="_blank" rel="noopener noreferrer">Abrir WhatsApp</a></div>}
+
+                <div className="os-details-summary" aria-label="Resumo do atendimento">
+                    <div><span>Situação do serviço</span><strong className={`os-stage-badge ${situacao.classe}`}>{situacao.texto}</strong></div>
+                    <div><span>Orçamento</span><strong>{ordem.status_orcamento === "APROVADO" ? "Aprovado" : ordem.status_orcamento === "REPROVADO" ? "Reprovado" : "Aguardando cliente"}</strong></div>
+                    <div><span>Valor do orçamento</span><strong className="os-details-value">{valorOrcamento}</strong></div>
+                </div>
+                <div className="os-details-next" role="status"><i className="bi bi-info-circle" /><span>{situacao.dica}</span>{pendente && <button type="button" className="btn btn-primary btn-sm" onClick={() => setAba("orcamento")}>Ver orçamento <i className="bi bi-arrow-right" /></button>}</div>
+
+                <nav className="os-details-tabs" aria-label="Informações da ordem de serviço">
+                    {ABAS.map((item) => <button key={item.id} type="button" className={aba === item.id ? "os-details-tab ativo" : "os-details-tab"} aria-current={aba === item.id ? "page" : undefined} onClick={() => setAba(item.id)}><i className={`bi ${item.icone}`} /> {item.titulo}</button>)}
+                </nav>
+
+                <div className="os-details-body">
+                    {aba === "resumo" && <>
+                        <h6 className="os-details-heading">Cliente e veículo</h6>
+                        <div className="os-details-info-grid">
+                            <div><span>Cliente</span><strong>{cliente?.nome || "-"}</strong><small>{cliente?.telefone || "Telefone não informado"}</small></div>
+                            <div><span>Veículo</span><strong>{veiculo?.placa || "-"}</strong><small>{veiculo?.modelo || "Modelo não informado"}</small></div>
+                            <div><span>Aberta em (data e hora)</span><strong>{formatarData(ordem.data_criacao || ordem.created_at)}</strong><small>Por {ordem.usuario?.nome || "Não informado"}</small></div>
+                            <div><span>Orçamento respondido em</span><strong>{formatarData(ordem.data_resposta_orcamento)}</strong><small>{aprovacaoManual ? "Registrado pela oficina" : ordem.status_orcamento === "APROVADO" ? "Aprovado pelo cliente no portal" : ""}</small></div>
+                            <div><span>Conclusão do serviço</span><strong>{formatarData(ordem.data_conclusao)}</strong></div>
+                        </div>
+                        <h6 className="os-details-heading">Motivo da entrada</h6>
+                        <div className="os-details-reading">{ordem.solicitado || "Não informado."}</div>
+                        <h6 className="os-details-heading">Diagnóstico e observações</h6>
+                        <div className="os-details-reading">{ordem.observacoes || "Ainda não há anotações."}</div>
+                        <h6 className="os-details-heading">Resultado / conclusão</h6>
+                        <div className="os-details-reading">{ordem.conclusao || "O serviço ainda não possui uma conclusão registrada."}</div>
+                        {ordem.status === "CANCELADA" && <><h6 className="os-details-heading">Motivo do cancelamento</h6><div className="os-details-reading">{ordem.motivo_cancelamento || "Não informado."}</div></>}
+                    </>}
+
+                    {aba === "orcamento" && <>
+                        <div className="os-details-section-title"><div><h6>Peças e serviços orçados</h6><p>Confira os itens e o valor antes de solicitar a autorização.</p></div>{editavel && <button type="button" className="btn btn-outline-primary" onClick={() => onEditar("orcamento")}>Editar itens</button>}</div>
+                        <div className="os-details-quote-list">
+                            <h6>Peças <span>{pecas.length}</span></h6>
+                            {!pecas.length ? <p className="text-muted">Nenhuma peça adicionada.</p> : pecas.map((item) => <div className="os-details-item" key={`p-${item.id}`}><span><strong>{descricaoPeca(item)}</strong><small>{item.quantidade} × {moeda(item.valor_unitario)}{item.peca?.nome?.startsWith("[Compra direta] ") ? " • Compra direta" : ""}</small></span><strong>{moeda(Number(item.quantidade) * Number(item.valor_unitario))}</strong></div>)}
+                            <h6>Serviços <span>{servicos.length}</span></h6>
+                            {!servicos.length ? <p className="text-muted">Nenhum serviço adicionado.</p> : servicos.map((item) => <div className="os-details-item" key={`s-${item.id}`}><span><strong>{descricaoServico(item)}</strong><small>{item.servico?.descricao?.startsWith("[Avulso] ") ? "Serviço avulso" : "Serviço do catálogo"}</small></span><strong>{moeda(item.valor_servico)}</strong></div>)}
+                        </div>
+                        <div className="os-details-totals"><span>Peças: {moeda(valorPecas)}<br />Serviços: {moeda(valorServicos)}</span><strong>Total: {valorOrcamento}</strong></div>
+                        <div className="os-details-approval">
+                            <div><strong><i className="bi bi-shield-check me-2" />Aprovação do orçamento</strong><p>{ordem.status_orcamento === "APROVADO" ? (aprovacaoManual ? `Registrada manualmente pela oficina em ${formatarData(ordem.data_resposta_orcamento)}.` : `Aprovado pelo cliente no portal em ${formatarData(ordem.data_resposta_orcamento)}.`) : ordem.status_orcamento === "REPROVADO" ? "O cliente reprovou este orçamento." : "O cliente pode aprovar no próprio portal ou você pode registrar uma autorização recebida fora do sistema."}</p></div>
+                            {pendente && <div className="os-details-approval-actions"><button type="button" className="btn btn-primary" onClick={onSolicitarAprovacao}><i className="bi bi-whatsapp me-2" />Enviar para o cliente</button><button type="button" className="btn btn-outline-primary" onClick={() => setMostrarAprovacao((valor) => !valor)}><i className="bi bi-check-circle me-2" />Registrar aprovação manual</button></div>}
+                            {pendente && mostrarAprovacao && <form className="os-details-manual-form" onSubmit={registrarAprovacao}>
+                                <p><strong>Registrar autorização recebida fora do portal</strong></p>
+                                <label className="form-label" htmlFor="os-forma-aprovacao">Como o cliente autorizou? *</label>
+                                <select id="os-forma-aprovacao" className="form-select" value={forma} onChange={(e) => setForma(e.target.value)} required><option value="">Selecione a forma de contato</option>{FORMAS.map((item) => <option value={item.value} key={item.value}>{item.label}</option>)}</select>
+                                <label className="form-label mt-3" htmlFor="os-observacao-aprovacao">Detalhes adicionais (opcional)</label>
+                                <textarea id="os-observacao-aprovacao" className="form-control" maxLength={250} rows={2} value={observacao} onChange={(e) => setObservacao(e.target.value)} placeholder="Ex.: Conversa na recepção com o proprietário" />
+                                <label className="os-details-confirm"><input type="checkbox" checked={confirmado} onChange={(e) => setConfirmado(e.target.checked)} /><span>Confirmo que o cliente autorizou o orçamento de {valorOrcamento} fora do portal. Este registro não é uma assinatura digital.</span></label>
+                                <div className="d-flex flex-wrap gap-2"><button className="btn btn-success" type="submit" disabled={!forma || !confirmado || aprovandoManual}>{aprovandoManual ? "Registrando..." : "Confirmar aprovação"}</button><button className="btn btn-outline-secondary" type="button" onClick={() => setMostrarAprovacao(false)} disabled={aprovandoManual}>Cancelar</button></div>
+                            </form>}
+                            {aprovacaoManual && <p className="os-details-approval-log">{aprovacaoManual.acao}<br /><small>Responsável pelo registro: {aprovacaoManual.usuario?.nome || "Usuário da oficina"}</small></p>}
+                        </div>
+                    </>}
+
+                    {aba === "vistoria" && <>
+                        <h6 className="os-details-heading">Vistoria de chegada (opcional)</h6>
+                        <p className="text-muted">Fotos do estado do veículo na entrada da oficina. Elas ajudam a documentar riscos e avarias anteriores ao serviço. Depois de salvas, não podem ser substituídas nem apagadas.</p>
+                        {carregandoFotos ? <p>Carregando fotos...</p> : fotos.length ? <div className="os-vistoria-preview-grid">{fotos.map((foto) => <div className="os-vistoria-preview-card" key={foto.id}><a href={montarUrlFoto(foto.caminho_arquivo)} target="_blank" rel="noopener noreferrer"><img src={montarUrlFoto(foto.caminho_arquivo)} alt="Foto da vistoria na chegada" loading="lazy" /></a></div>)}</div> : <div className="os-details-empty"><i className="bi bi-camera" /><strong>Vistoria não realizada</strong><p>Esta etapa é opcional. Nenhuma foto foi anexada à ordem.</p></div>}
+                        {pendente && <button type="button" className="btn btn-outline-primary mt-3" onClick={() => onEditar("vistoria")}><i className="bi bi-plus-lg me-2" />Adicionar fotos</button>}
+                    </>}
+
+                    {aba === "historico" && <>
+                        <h6 className="os-details-heading">Registros de alterações</h6>
+                        <p className="text-muted">Histórico de ações, datas e responsáveis para conferência posterior.</p>
+                        {historico.length ? <div className="os-details-history">{historico.map((item) => <div key={item.id}><time>{formatarData(item.data)}</time><strong>{item.acao}</strong><small>{item.usuario?.nome || "Cliente / sistema"}</small></div>)}</div> : <p className="text-muted">Ainda não há registros.</p>}
+                    </>}
+                </div>
+                <div className="modal-actions os-details-footer"><button type="button" className="btn btn-outline-secondary" onClick={onFechar}>Fechar</button><button type="button" className="btn btn-outline-dark" onClick={onPdf}><i className="bi bi-file-earmark-pdf me-1" />Ver PDF</button><button type="button" className="btn btn-outline-success" disabled={compartilhandoPdf} onClick={onEnviarPdf}><i className="bi bi-whatsapp me-1" />{compartilhandoPdf ? "Preparando..." : "Compartilhar PDF"}</button>{editavel && <button type="button" className="btn btn-primary" onClick={() => onEditar("entrada")}><i className="bi bi-pencil-square me-1" />Editar ordem</button>}</div>
+            </div>
+        </div>
+    );
+}
+
+export default DetalhesOrdemServico;

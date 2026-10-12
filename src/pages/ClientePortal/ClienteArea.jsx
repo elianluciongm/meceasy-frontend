@@ -606,8 +606,13 @@ function ClienteArea() {
 
                                                 {(ordem.status_orcamento || "PENDENTE") !== "PENDENTE" && (
                                                     <div className="cliente-orcamento-respondido">
-                                                        <strong>Observação enviada:</strong>
-                                                        <p>{ordem.observacao_cliente || "Nenhuma observação."}</p>
+                                                        {ordem.aprovacao_manual ? <>
+                                                            <strong>Aprovação registrada pela oficina</strong>
+                                                            <p>A autorização foi informada à oficina por outro meio e registrada no atendimento. Este registro não é uma assinatura digital no portal.</p>
+                                                        </> : <>
+                                                            <strong>Observação enviada:</strong>
+                                                            <p>{ordem.observacao_cliente || "Nenhuma observação."}</p>
+                                                        </>}
                                                     </div>
                                                 )}
                                             </div>
