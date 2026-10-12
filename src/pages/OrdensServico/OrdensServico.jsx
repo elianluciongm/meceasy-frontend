@@ -6,6 +6,7 @@ import { useAtualizacaoTempoReal } from "../../services/adminRealtime";
 import { useAuth } from "../../context/AuthContext";
 import { confirmarExclusao } from "../../services/confirmacao";
 import DetalhesOrdemServico from "./DetalhesOrdemServico";
+import EditorOrcamento from "./EditorOrcamento";
 
 const FORM_INICIAL = {
     cliente_id: "",
@@ -48,6 +49,7 @@ function OrdensServico() {
     const [filtroRapido, setFiltroRapido] = useState("TODAS");
     const [buscaGeral, setBuscaGeral] = useState("");
     const [aprovandoManual, setAprovandoManual] = useState(false);
+    const [gerandoLinkOrcamento, setGerandoLinkOrcamento] = useState(false);
     const [ordemEditando, setOrdemEditando] = useState(null);
     const [ordemVisualizando, setOrdemVisualizando] = useState(null);
     const [form, setForm] = useState(FORM_INICIAL);
@@ -431,21 +433,34 @@ function OrdensServico() {
         }
     }
 
-    function solicitarAprovacaoWhatsApp(ordem) {
+    async function solicitarAprovacaoWhatsApp(ordem) {
+        if (gerandoLinkOrcamento) return;
         const cliente = buscarCliente(ordem);
         const telefone = normalizarTelefoneWhatsApp(cliente?.telefone);
-        if (!telefone) {
-            setErro("Cadastre um telefone com DDD para enviar o orçamento pelo WhatsApp.");
-            return;
-        }
-        const veiculo = buscarVeiculo(ordem);
-        const mensagem = `Olá, ${cliente?.nome || "cliente"}! O orçamento da OS #${ordem.id}, referente ao veículo ${veiculo?.placa || "cadastrado"}, está disponível para sua análise.\n\nValor: ${moeda(ordem.valor_total)}.\n\nPara consultar as peças e serviços e aprovar ou reprovar, acesse o portal do cliente: https://meceasy.com.br/cliente/login\n\nUse seu CPF/CNPJ e o código enviado ao e-mail cadastrado. O orçamento só será aprovado quando você confirmar no portal.`;
-        const link = montarLinkWhatsApp(telefone, mensagem, { mobile: dispositivoMovel() });
-        setErro("");
-        setLinkWhatsAppManual(link);
-        const aba = window.open(link, "_blank");
-        if (aba) aba.opener = null;
-        else setErro("O navegador bloqueou o WhatsApp. Utilize o botão 'Abrir WhatsApp' acima.");
+        if (!telefone) return setErro("Cadastre um telefone com DDD para enviar o orçamento pelo WhatsApp.");
+        // Cria a janela ainda no clique; navegadores bloqueiam popups abertos após await.
+        const aba = window.open("about:blank", "_blank");
+        exibirMensagemNaAba(aba, "Preparando orçamento — MecEasy", "Gerando o link seguro do orçamento. Aguarde...");
+        try {
+            setGerandoLinkOrcamento(true);
+            setErro(""); setLinkWhatsAppManual("");
+            const { data } = await api.post(`/ordens-servico/${ordem.id}/link-orcamento`);
+            if (!data?.token) throw new Error("O servidor não retornou o link de aprovação.");
+            // O token vai no fragmento (#), nunca no caminho, query ou logs do site.
+            const url = `${window.location.origin}/orcamento/avaliar#${data.token}`;
+            const veiculo = buscarVeiculo(ordem);
+            const mensagem = `Olá, ${cliente?.nome || "cliente"}! Segue o orçamento da OS #${ordem.id}${veiculo?.placa ? ` (${veiculo.placa})` : ""}.\n\nValor total: ${moeda(data.valor_total)}.\n\nVeja as peças, a mão de obra e aprove ou recuse sem precisar fazer login:\n${url}\n\nLink válido por 7 dias. Não compartilhe com outras pessoas.`;
+            const link = montarLinkWhatsApp(telefone, mensagem, { mobile: dispositivoMovel() });
+            setLinkWhatsAppManual(link);
+            if (aba && !aba.closed) {
+                aba.opener = null;
+                aba.location.replace(link);
+                setSucesso("WhatsApp preparado. Confira o destinatário e envie a mensagem.");
+            } else setSucesso("Link preparado. Use 'Abrir WhatsApp' na visualização da OS.");
+        } catch (error) {
+            setErro(error.response?.data?.mensagem || error.message || "Não foi possível gerar o link do orçamento.");
+            exibirMensagemNaAba(aba, "Não foi possível preparar o orçamento", "Volte à janela do MecEasy para conferir o erro. Nenhuma mensagem foi enviada.");
+        } finally { setGerandoLinkOrcamento(false); }
     }
 
     async function registrarAprovacaoManual(dados) {
@@ -702,6 +717,7 @@ function OrdensServico() {
                 compartilhandoPdf={compartilhandoPdf}
                 linkWhatsAppManual={linkWhatsAppManual}
                 aprovandoManual={aprovandoManual}
+                gerandoLinkOrcamento={gerandoLinkOrcamento}
                 onFechar={() => { setModalVisualizar(false); setOrdemVisualizando(null); setErro(""); }}
                 onEditar={(aba = "entrada") => { setRetornarParaVisualizacao(true); setModalVisualizar(false); abrirEditar(ordemVisualizando, aba); }}
                 onPdf={() => visualizarPdf(ordemVisualizando.id)}
@@ -747,6 +763,15 @@ function OrdensServico() {
                             {ordemEditando && <div className="col-12">{carregandoFotos ? <p>Carregando fotos...</p> : fotosVistoria.length === 0 ? <p className="text-muted small">Nenhuma foto cadastrada.</p> : <div className="os-vistoria-preview-grid">{fotosVistoria.map((foto) => <div className="os-vistoria-preview-card" key={foto.id}><a href={montarUrlFoto(foto.caminho_arquivo)} target="_blank" rel="noreferrer"><img src={montarUrlFoto(foto.caminho_arquivo)} alt="Vistoria" /></a></div>)}</div>}</div>}
 
                             </>}
+                            {abaEdicao === "orcamento" && <EditorOrcamento
+                                pecas={pecas} servicos={servicos} itensPeca={itensPeca} itensServico={itensServico}
+                                itemPecaForm={itemPecaForm} itemServicoForm={itemServicoForm}
+                                setItemPecaForm={setItemPecaForm} setItemServicoForm={setItemServicoForm}
+                                setItensPeca={setItensPeca} setItensServico={setItensServico}
+                                adicionarPeca={adicionarPeca} adicionarServico={adicionarServico}
+                                selecionarServico={selecionarServico} atualizarCatalogos={atualizarCatalogos}
+                                moeda={moeda} ordemEditando={ordemEditando}
+                            />}
                             {abaEdicao === "andamento" && <>
                             <div className="col-12"><div className="os-subsection-title"><div><h6>Diagnósticos e observações internas</h6><p>Esta é a área de trabalho da oficina. O cliente não vê estes registros.</p></div></div></div>
                             {ordemEditando && <div className="col-12"><label className="form-label">Diagnósticos / observações já registrados</label><pre className="os-notes-history form-control-like">{ordemEditando.observacoes || "Ainda não há registros de diagnóstico ou observações."}</pre></div>}

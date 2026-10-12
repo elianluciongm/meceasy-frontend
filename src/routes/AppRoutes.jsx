@@ -11,6 +11,7 @@ import Usuarios from "../pages/Usuarios/Usuarios";
 import Logs from "../pages/Logs/Logs";
 import ClienteLogin from "../pages/ClientePortal/ClienteLogin";
 import ClienteArea from "../pages/ClientePortal/ClienteArea";
+import OrcamentoPorLink from "../pages/ClientePortal/OrcamentoPorLink";
 import PrivateRoute from "./PrivateRoute";
 import AdminLayout from "../layouts/AdminLayout";
 
@@ -29,6 +30,7 @@ function AppRoutes() {
                 <Route path="/login" element={<Login />} />
                 <Route path="/cliente/login" element={<ClienteLogin />} />
                 <Route path="/cliente/area" element={<ClienteArea />} />
+                <Route path="/orcamento/avaliar" element={<OrcamentoPorLink />} />
 
                 <Route element={<PrivateRoute><AdminLayout /></PrivateRoute>}>
                     <Route path="/dashboard" element={proteger(<Dashboard />, INTERNOS)} />

@@ -40,7 +40,7 @@ function obterSituacao(ordem) {
 
 function DetalhesOrdemServico({ ordem, cliente, veiculo, fotos, carregandoFotos, montarUrlFoto, moeda,
     erro, sucesso, compartilhandoPdf, linkWhatsAppManual, onFechar, onEditar, onPdf, onEnviarPdf,
-    onSolicitarAprovacao, onAprovarManual, aprovandoManual, abaInicial = "resumo" }) {
+    onSolicitarAprovacao, onAprovarManual, aprovandoManual, gerandoLinkOrcamento, abaInicial = "resumo" }) {
     const [aba, setAba] = useState(abaInicial);
     const [mostrarAprovacao, setMostrarAprovacao] = useState(false);
     const [forma, setForma] = useState("");
@@ -120,8 +120,8 @@ function DetalhesOrdemServico({ ordem, cliente, veiculo, fotos, carregandoFotos,
                         </div>
                         <div className="os-details-totals"><span>Peças: {moeda(valorPecas)}<br />Serviços: {moeda(valorServicos)}</span><strong>Total: {valorOrcamento}</strong></div>
                         <div className="os-details-approval">
-                            <div><strong><i className="bi bi-shield-check me-2" />Aprovação do orçamento</strong><p>{ordem.status_orcamento === "APROVADO" ? (aprovacaoManual ? `Registrada manualmente pela oficina em ${formatarData(ordem.data_resposta_orcamento)}.` : `Aprovado pelo cliente no portal em ${formatarData(ordem.data_resposta_orcamento)}.`) : ordem.status_orcamento === "REPROVADO" ? "O cliente reprovou este orçamento." : "O cliente pode aprovar no próprio portal ou você pode registrar uma autorização recebida fora do sistema."}</p></div>
-                            {pendente && <div className="os-details-approval-actions"><button type="button" className="btn btn-primary" onClick={onSolicitarAprovacao}><i className="bi bi-whatsapp me-2" />Enviar para o cliente</button><button type="button" className="btn btn-outline-primary" onClick={() => setMostrarAprovacao((valor) => !valor)}><i className="bi bi-check-circle me-2" />Registrar aprovação manual</button></div>}
+                            <div><strong><i className="bi bi-shield-check me-2" />Aprovação do orçamento</strong><p>{ordem.status_orcamento === "APROVADO" ? (aprovacaoManual ? `Registrada manualmente pela oficina em ${formatarData(ordem.data_resposta_orcamento)}.` : `Aprovado pelo cliente no portal em ${formatarData(ordem.data_resposta_orcamento)}.`) : ordem.status_orcamento === "REPROVADO" ? "Este orçamento foi recusado pelo cliente." : "Envie o link de aprovação pelo WhatsApp (sem login) ou registre uma autorização manual recebida pela oficina."}</p></div>
+                            {pendente && <div className="os-details-approval-actions"><button type="button" className="btn btn-primary" onClick={onSolicitarAprovacao} disabled={gerandoLinkOrcamento}><i className="bi bi-whatsapp me-2" />{gerandoLinkOrcamento ? "Preparando link..." : "Enviar link pelo WhatsApp"}</button><button type="button" className="btn btn-outline-primary" onClick={() => setMostrarAprovacao((valor) => !valor)}><i className="bi bi-check-circle me-2" />Registrar aprovação manual</button></div>}
                             {pendente && mostrarAprovacao && <form className="os-details-manual-form" onSubmit={registrarAprovacao}>
                                 <p><strong>Registrar autorização recebida fora do portal</strong></p>
                                 <label className="form-label" htmlFor="os-forma-aprovacao">Como o cliente autorizou? *</label>
