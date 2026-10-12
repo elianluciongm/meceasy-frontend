@@ -26,7 +26,7 @@ function Situacao({ ordem }) {
     const estilo = ordem.status === "CANCELADA" ? "red"
         : FINALIZADA.has(ordem.status) ? "green"
         : ordem.status === "EM_ANDAMENTO" ? "blue" : "yellow";
-    return <span className={`cliente-badge cliente-badge-${estilo}`}>{statusTexto[ordem.status] || ordem.status || "Em atendimento"}</span>;
+    return <span className={`cliente-badge cliente-badge-${estilo}`}>{precisaAprovar(ordem) ? "Aguardando sua aprovação" : statusTexto[ordem.status] || ordem.status || "Em atendimento"}</span>;
 }
 
 function TabelaOrcamento({ ordem }) {
@@ -59,7 +59,6 @@ function ClienteArea() {
     const [ordens, setOrdens] = useState([]);
     const [busca, setBusca] = useState("");
     const [abertaId, setAbertaId] = useState(null);
-    const [observacoes, setObservacoes] = useState({});
     const [confirmacao, setConfirmacao] = useState(null);
     const [respondendoId, setRespondendoId] = useState(null);
     const [carregando, setCarregando] = useState(true);
@@ -123,7 +122,6 @@ function ClienteArea() {
             setErro(""); setSucesso("");
             await clienteApi.patch(`/portal-cliente/ordens/${ordemId}/orcamento`, {
                 status_orcamento: resposta,
-                observacao_cliente: observacoes[ordemId]?.trim() || null,
             });
             setConfirmacao(null);
             setSucesso(resposta === "APROVADO"
@@ -193,17 +191,15 @@ function ClienteArea() {
 
                     {pendentes.length > 0 && (
                         <section className="cliente-section cliente-pendentes" aria-labelledby="titulo-pendentes">
-                            <div className="cliente-section-title"><span className="cliente-kicker"><i className="bi bi-exclamation-circle-fill" aria-hidden="true" /> Precisa da sua atenção</span><h2 id="titulo-pendentes">{pendentes.length === 1 ? "Você tem um orçamento para responder" : `Você tem ${pendentes.length} orçamentos para responder`}</h2><p>Confira os valores e escolha aprovar ou recusar.</p></div>
+                            <div className="cliente-section-title"><span className="cliente-kicker"><i className="bi bi-exclamation-circle-fill" aria-hidden="true" /> Precisa da sua atenção</span><h2 id="titulo-pendentes">{pendentes.length === 1 ? "Você tem um orçamento para responder" : `Você tem ${pendentes.length} orçamentos para responder`}</h2><p>Confira as peças, a mão de obra e o valor total antes de responder.</p></div>
                             {pendentes.map((ordem) => (
                                 <article className="cliente-pendente-card" key={ordem.id}>
                                     <div className="cliente-pendente-topo"><div><span className="cliente-os-data">OS #{ordem.id} · {formatarDataCliente(dataOrdem(ordem))}</span><h3>{ordem.veiculo ? `${ordem.veiculo.modelo} · ${ordem.veiculo.placa}` : "Seu veículo"}</h3></div><span className="cliente-badge cliente-badge-yellow">Aguardando sua resposta</span></div>
                                     <TabelaOrcamento ordem={ordem} />
-                                    <label className="cliente-label-opcional" htmlFor={`mensagem-${ordem.id}`}>Mensagem para a oficina <small>(opcional)</small></label>
-                                    <textarea id={`mensagem-${ordem.id}`} className="cliente-mensagem" rows={2} placeholder="Escreva aqui se quiser enviar alguma informação" value={observacoes[ordem.id] || ""} onChange={(e) => setObservacoes((antigas) => ({ ...antigas, [ordem.id]: e.target.value }))} />
                                     {confirmacao?.id === ordem.id ? (
                                         <div className="cliente-confirmar" role="group" aria-label="Confirmar resposta ao orçamento">
                                             <strong>Confirmar {confirmacao.resposta === "APROVADO" ? "aprovação" : "recusa"}?</strong>
-                                            <p>Esta resposta será enviada à oficina e não poderá ser alterada pelo portal.</p>
+                                            <p>{confirmacao.resposta === "APROVADO" ? "A oficina poderá começar o serviço. Depois de confirmar, você não poderá mudar a resposta pelo portal." : "A ordem de serviço será cancelada. Depois de confirmar, você não poderá mudar a resposta pelo portal."}</p>
                                             <div className="cliente-pendente-acoes"><button type="button" className={confirmacao.resposta === "APROVADO" ? "cliente-acao-aprovar" : "cliente-acao-recusar"} disabled={respondendoId === ordem.id} onClick={() => responderOrcamento(ordem.id, confirmacao.resposta)}>{respondendoId === ordem.id ? "Enviando..." : "Sim, confirmar"}</button><button type="button" className="cliente-acao-neutra" disabled={respondendoId === ordem.id} onClick={() => setConfirmacao(null)}>Voltar</button></div>
                                         </div>
                                     ) : (
@@ -241,9 +237,8 @@ function ClienteArea() {
                                     {expandida && <div className="cliente-historico-detalhes" id={`cliente-os-detalhes-${ordem.id}`}>
                                         <div className="cliente-texto-atendimento"><h3>O que foi solicitado</h3><p>{ordem.solicitado || "Não informado."}</p></div>
                                         {FINALIZADA.has(ordem.status) && <div className="cliente-texto-atendimento"><h3>Conclusão do serviço</h3><p>{ordem.conclusao || "A oficina não informou uma conclusão por escrito."}</p></div>}
-                                        {ordem.status === "CANCELADA" && ordem.motivo_cancelamento && <div className="cliente-texto-atendimento"><h3>Cancelamento</h3><p>{ordem.motivo_cancelamento}</p></div>}
                                         <div className="cliente-detalhes-meta"><div><span>Valor informado</span><strong>{moeda(ordem.valor_total)}</strong></div>{ordem.data_conclusao && <div><span>Data da conclusão</span><strong>{formatarDataCliente(ordem.data_conclusao)}</strong></div>}</div>
-                                        {temOrcamento(ordem) && <details className="cliente-subdetalhe"><summary><i className="bi bi-receipt" aria-hidden="true" /> Ver peças e mão de obra <i className="bi bi-chevron-down" aria-hidden="true" /></summary><TabelaOrcamento ordem={ordem} />{ordem.aprovacao_manual && <p className="cliente-nota">A aprovação foi registrada pela oficina por outro meio.</p>}{ordem.observacao_cliente && <p className="cliente-nota"><strong>Sua mensagem:</strong> {ordem.observacao_cliente}</p>}{precisaAprovar(ordem) && <button type="button" className="cliente-acao-neutra" onClick={() => document.getElementById("titulo-pendentes")?.scrollIntoView({ behavior: "smooth" })}>Responder orçamento acima</button>}</details>}
+                                        {temOrcamento(ordem) && <details className="cliente-subdetalhe"><summary><i className="bi bi-receipt" aria-hidden="true" /> Ver peças e mão de obra <i className="bi bi-chevron-down" aria-hidden="true" /></summary><TabelaOrcamento ordem={ordem} />{ordem.aprovacao_manual && <p className="cliente-nota">A aprovação foi registrada pela oficina por outro meio.</p>}{precisaAprovar(ordem) && <button type="button" className="cliente-acao-neutra" onClick={() => document.getElementById("titulo-pendentes")?.scrollIntoView({ behavior: "smooth" })}>Responder orçamento acima</button>}</details>}
                                         {fotos.length > 0 && <details className="cliente-subdetalhe"><summary><i className="bi bi-images" aria-hidden="true" /> Fotos da entrada ({fotos.length}) <i className="bi bi-chevron-down" aria-hidden="true" /></summary><div className="cliente-vistoria-grid">{fotos.map((foto) => <a key={foto.id} href={urlFoto(foto.caminho_arquivo)} target="_blank" rel="noreferrer" className="cliente-vistoria-card" title="Abrir foto da entrada"><img src={urlFoto(foto.caminho_arquivo)} alt={`Vistoria do veículo, foto ${foto.id}`} loading="lazy" /><span>Ver foto</span></a>)}</div></details>}
                                     </div>}
                                 </article>;

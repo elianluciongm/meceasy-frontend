@@ -6,6 +6,7 @@ const ordem = (id, status, campos = {}) => ({
     id, status, status_orcamento: "APROVADO", data_criacao: `2026-10-${id.toString().padStart(2, "0")}T14:00:00Z`,
     veiculo: { placa: "AAA1234", modelo: "Fiat Uno" },
     solicitado: "Troca de óleo", conclusao: "Troca realizada e testada", observacoes: "DIAGNÓSTICO SECRETO",
+    observacao_cliente: "MENSAGEM ANTIGA NÃO PESQUISÁVEL",
     pecas_os: [], servicos_os: [], ...campos,
 });
 
@@ -29,6 +30,7 @@ test("diagnósticos privados e conclusões em rascunho não são pesquisáveis",
     const ordens = [ordem(3, "EM_ANDAMENTO", { conclusao: "SEGREDO RASCUNHO" }), ordem(4, "CONCLUIDA")];
     assert.equal(filtrarHistorico(ordens, "DIAGNÓSTICO SECRETO").length, 0);
     assert.equal(filtrarHistorico(ordens, "SEGREDO RASCUNHO").length, 0);
+    assert.equal(filtrarHistorico(ordens, "MENSAGEM ANTIGA NÃO PESQUISÁVEL").length, 0);
     assert.equal(filtrarHistorico(ordens, "realizada").length, 1);
 });
 

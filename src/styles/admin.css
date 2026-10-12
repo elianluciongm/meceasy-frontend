@@ -5983,10 +5983,16 @@ textarea.form-control {
 .cliente-portal-simples .cliente-veiculo-card h3 { font-size: 18px; font-weight: 750; margin: 0; }
 .cliente-portal-simples .cliente-veiculo-card p { font-size: 15px; margin: 2px 0 0; }
 .cliente-portal-simples .cliente-veiculo-card p strong { color: #14263d; }
+/* Evita cortes quando há nomes/placas longas ou zoom de acessibilidade. */
+.cliente-portal-simples .cliente-header-brand,
+.cliente-portal-simples .cliente-header-brand > div,
+.cliente-portal-simples .cliente-veiculo-card > div:last-child { min-width: 0; }
+.cliente-portal-simples .cliente-veiculo-card h3,
+.cliente-portal-simples .cliente-veiculo-card p,
+.cliente-portal-simples .cliente-pendente-topo h3 { overflow-wrap: anywhere; }
 .cliente-portal-simples button { -webkit-tap-highlight-color: transparent; }
 .cliente-portal-simples button:focus-visible,
 .cliente-portal-simples input:focus-visible,
-.cliente-portal-simples textarea:focus-visible,
 .cliente-portal-simples summary:focus-visible { outline: 3px solid #1e70d2; outline-offset: 3px; }
 .cliente-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
 .cliente-kicker { display: flex; gap: 8px; align-items: center; color: #915000; font-size: 15px; font-weight: 800; margin-bottom: 8px; }
@@ -6001,12 +6007,9 @@ textarea.form-control {
 .cliente-resumo-item > div { min-width: 0; }
 .cliente-resumo-item strong { font-size: 16px; font-weight: 750; color: #192c41; overflow-wrap: anywhere; }
 .cliente-resumo-item small { display: block; font-size: 14px; color: #516277; }
-.cliente-resumo-item > strong { text-align: right; white-space: nowrap; }
+.cliente-resumo-item > strong { text-align: right; flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .cliente-resumo-total { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 15px 0 17px; font-size: 17px; font-weight: 750; }
-.cliente-resumo-total strong { font-size: clamp(23px, 3vw, 28px); color: #0757a7; }
-.cliente-label-opcional { display: block; font-size: 15px; font-weight: 750; margin-bottom: 6px; }
-.cliente-label-opcional small { color: #52647a; font-weight: 500; }
-.cliente-mensagem { width: 100%; min-height: 72px; resize: vertical; border: 1px solid #aab9c9; border-radius: 10px; padding: 12px; font-size: 16px; background: #fff; }
+.cliente-resumo-total strong { font-size: clamp(23px, 3vw, 28px); color: #0757a7; text-align: right; overflow-wrap: anywhere; min-width: 0; }
 .cliente-pendente-acoes { display: flex; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
 .cliente-acao-aprovar, .cliente-acao-recusar, .cliente-acao-neutra { cursor: pointer; border-radius: 11px; padding: 13px 18px; min-height: 50px; font-size: 16px; line-height: 1.3; font-weight: 750; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .cliente-acao-aprovar { background: #127548; border: 2px solid #127548; color: white; }
@@ -6031,6 +6034,9 @@ textarea.form-control {
 .cliente-historico-card:has(.cliente-historico-resumo[aria-expanded="true"]) { border-color: #7da9dd; }
 .cliente-historico-resumo { border: 0; background: #fff; padding: 19px; width: 100%; color: #14263d; display: grid; grid-template-columns: minmax(105px, .85fr) minmax(120px, 1.3fr) auto 26px; align-items: center; gap: 15px; text-align: left; cursor: pointer; min-height: 85px; }
 .cliente-historico-resumo:hover { background: #f5f9ff; }
+.cliente-historico-resumo[aria-expanded="true"] { background: #f1f7ff; }
+.cliente-historico-resumo:focus-visible { outline-offset: -4px; }
+
 .cliente-historico-data { display: flex; flex-direction: column; line-height: 1.3; font-weight: 800; font-size: 17px; }
 .cliente-historico-data > i { display: none; }
 .cliente-historico-data small { font-weight: 600; font-size: 13px; margin-top: 3px; color: #516277; }
@@ -6076,6 +6082,12 @@ textarea.form-control {
     .cliente-historico-detalhes { padding: 14px; }
     .cliente-notificacao-simples { align-items: stretch; flex-direction: column; }
     .cliente-pendente-topo h3 { font-size: 18px; }
+    .cliente-portal-simples .cliente-resumo-total { flex-wrap: wrap; }
+    .cliente-portal-simples .cliente-resumo-total strong { margin-left: auto; }
+    .cliente-portal-simples .cliente-header-brand { gap: 8px; }
+    .cliente-portal-simples .cliente-header-brand > div { overflow-wrap: anywhere; }
+    .cliente-portal-simples .cliente-veiculo-card { padding: 14px; }
+    .cliente-portal-simples .cliente-notificacao-simples button { width: 100%; }
 }
 @media (max-width: 390px) {
     .cliente-portal-simples .cliente-area-header { padding: 10px 13px; }

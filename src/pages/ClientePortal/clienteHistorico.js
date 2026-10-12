@@ -42,7 +42,6 @@ export function filtrarHistorico(ordens, busca) {
                 ordem.solicitado,
                 // Conclusões em rascunho não podem ser consultadas nem pela busca.
                 FINALIZADA.has(ordem.status) ? ordem.conclusao : "",
-                ordem.observacao_cliente,
             ].join(" "));
             return partes.every((parte) => textoPermitido.includes(parte));
         });
