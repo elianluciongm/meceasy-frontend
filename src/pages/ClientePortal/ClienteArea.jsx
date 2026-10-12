@@ -437,15 +437,12 @@ function ClienteArea() {
                                                         <p>{ordem.solicitado || "-"}</p>
                                                     </div>
 
-                                                    <div>
-                                                        <strong>Observações da oficina</strong>
-                                                        <p style={{ whiteSpace: "pre-wrap" }}>{ordem.observacoes || "-"}</p>
-                                                    </div>
-
-                                                    <div>
-                                                        <strong>Conclusão</strong>
-                                                        <p>{ordem.conclusao || "-"}</p>
-                                                    </div>
+                                                    {["CONCLUIDA", "ENCERRADA"].includes(ordem.status) && (
+                                                        <div>
+                                                            <strong>Conclusão do serviço</strong>
+                                                            <p style={{ whiteSpace: "pre-wrap" }}>{ordem.conclusao || "A oficina ainda não registrou os detalhes da conclusão."}</p>
+                                                        </div>
+                                                    )}
                                                 </div>
 
                                                 <div className="cliente-vistoria-box">
