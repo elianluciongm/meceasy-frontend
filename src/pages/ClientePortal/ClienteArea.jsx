@@ -1,59 +1,93 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { io } from "socket.io-client";
-import {
-    ativarNotificacoes,
-    desativarNotificacoes,
-    obterEstadoNotificacoes,
-    sincronizarNotificacoesJaPermitidas,
-    suporteNotificacoes,
-} from "../../services/pushNotifications";
 import { useNavigate } from "react-router-dom";
 import clienteApi from "../../services/clienteApi";
+import {
+    ativarNotificacoes, desativarNotificacoes, obterEstadoNotificacoes,
+    sincronizarNotificacoesJaPermitidas, suporteNotificacoes,
+} from "../../services/pushNotifications";
+import {
+    FINALIZADA, dataOrdem, filtrarHistorico, formatarDataCliente,
+    precisaAprovar, temOrcamento,
+} from "./clienteHistorico";
 import logo from "../../assets/logo.png";
+
+function moeda(valor) {
+    return Number(valor || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+}
+
+const statusTexto = {
+    PENDENTE: "Aguardando orçamento", ABERTA: "Aguardando aprovação",
+    EM_ANDAMENTO: "Em serviço", CONCLUIDA: "Serviço concluído",
+    ENCERRADA: "Veículo entregue", CANCELADA: "Cancelada",
+};
+
+function Situacao({ ordem }) {
+    const estilo = ordem.status === "CANCELADA" ? "red"
+        : FINALIZADA.has(ordem.status) ? "green"
+        : ordem.status === "EM_ANDAMENTO" ? "blue" : "yellow";
+    return <span className={`cliente-badge cliente-badge-${estilo}`}>{statusTexto[ordem.status] || ordem.status || "Em atendimento"}</span>;
+}
+
+function TabelaOrcamento({ ordem }) {
+    const pecas = ordem.pecas_os || [];
+    const servicos = ordem.servicos_os || [];
+    return (
+        <div className="cliente-resumo-itens">
+            {pecas.map((item) => (
+                <div className="cliente-resumo-item" key={`p-${item.id}`}>
+                    <div><strong>{item.peca?.nome || "Peça"}</strong><small>Peça · {item.quantidade} × {moeda(item.valor_unitario)}</small></div>
+                    <strong>{moeda(Number(item.quantidade) * Number(item.valor_unitario))}</strong>
+                </div>
+            ))}
+            {servicos.map((item) => (
+                <div className="cliente-resumo-item" key={`s-${item.id}`}>
+                    <div><strong>{item.servico?.descricao || "Mão de obra"}</strong><small>Serviço / mão de obra</small></div>
+                    <strong>{moeda(item.valor_servico)}</strong>
+                </div>
+            ))}
+            {!pecas.length && !servicos.length && <p>O orçamento ainda não tem itens informados.</p>}
+            <div className="cliente-resumo-total"><span>Valor total</span><strong>{moeda(ordem.valor_total)}</strong></div>
+        </div>
+    );
+}
 
 function ClienteArea() {
     const navigate = useNavigate();
-
     const [cliente, setCliente] = useState(null);
     const [veiculos, setVeiculos] = useState([]);
     const [ordens, setOrdens] = useState([]);
-
+    const [busca, setBusca] = useState("");
+    const [abertaId, setAbertaId] = useState(null);
     const [observacoes, setObservacoes] = useState({});
-    const [carregando, setCarregando] = useState(false);
+    const [confirmacao, setConfirmacao] = useState(null);
     const [respondendoId, setRespondendoId] = useState(null);
+    const [carregando, setCarregando] = useState(true);
     const [erro, setErro] = useState("");
     const [sucesso, setSucesso] = useState("");
     const [permissaoNotificacao, setPermissaoNotificacao] = useState("default");
     const [ativandoNotificacoes, setAtivandoNotificacoes] = useState(false);
 
-    async function carregarAreaCliente() {
+    async function carregarAreaCliente({ mostrarCarregamento = false } = {}) {
+        if (!localStorage.getItem("clienteToken")) {
+            navigate("/cliente/login", { replace: true });
+            return;
+        }
         try {
-            setCarregando(true);
+            if (mostrarCarregamento) setCarregando(true);
+            const { data } = await clienteApi.get("/portal-cliente/minha-area");
+            setCliente(data.cliente);
+            setVeiculos(data.veiculos || []);
+            setOrdens(data.ordens || []);
             setErro("");
-
-            const token = localStorage.getItem("clienteToken");
-
-            if (!token) {
-                navigate("/cliente/login");
-                return;
-            }
-
-            const response = await clienteApi.get("/portal-cliente/minha-area");
-
-            setCliente(response.data.cliente);
-            setVeiculos(response.data.veiculos || []);
-            setOrdens(response.data.ordens || []);
         } catch (error) {
-            setErro(
-                error.response?.data?.mensagem ||
-                "Erro ao carregar área do cliente."
-            );
-
-            if (error.response?.status === 401) {
+            if (error.response?.status === 401 || error.response?.status === 403) {
                 localStorage.removeItem("clienteToken");
                 localStorage.removeItem("clienteDados");
-                navigate("/cliente/login");
+                navigate("/cliente/login", { replace: true });
+                return;
             }
+            setErro("Não foi possível atualizar seus serviços. Verifique sua conexão e tente novamente.");
         } finally {
             setCarregando(false);
         }
@@ -61,565 +95,164 @@ function ClienteArea() {
 
     useEffect(() => {
         const token = localStorage.getItem("clienteToken");
-        if (!token) {
-            carregarAreaCliente();
-            return undefined;
-        }
-
-        carregarAreaCliente();
-        carregarEstadoNotificacoes();
-
+        if (!token) { navigate("/cliente/login", { replace: true }); return; }
+        carregarAreaCliente({ mostrarCarregamento: true });
+        obterEstadoNotificacoes().then(async (estado) => {
+            setPermissaoNotificacao(estado);
+            if (estado === "granted") {
+                try { await sincronizarNotificacoesJaPermitidas(); }
+                catch (error) { console.warn("Notificações:", error.message); }
+            }
+        });
         const socket = io("https://api.meceasy.com.br", {
-            auth: { token },
-            transports: ["websocket", "polling"],
+            auth: { token }, transports: ["websocket", "polling"],
         });
-
-        let jaConectou = false;
-        socket.on("connect", () => {
-            if (jaConectou) carregarAreaCliente();
-            jaConectou = true;
-        });
-
-        socket.on("ordem:atualizada", (dados) => {
-            setOrdens((atuais) =>
-                atuais.map((ordem) =>
-                    Number(ordem.id) === Number(dados.id)
-                        ? { ...ordem, ...dados }
-                        : ordem
-                )
-            );
-            // Também carrega peças, serviços e valores quando o orçamento é modificado.
-            carregarAreaCliente();
-        });
-
+        socket.on("ordem:atualizada", () => carregarAreaCliente());
         socket.on("ordem:criada", () => carregarAreaCliente());
-
-        socket.on("ordem:removida", ({ id }) => {
-            setOrdens((atuais) => atuais.filter((ordem) => Number(ordem.id) !== Number(id)));
-        });
-
-        socket.on("connect_error", (error) => {
-            console.warn("Não foi possível conectar ao canal em tempo real:", error.message);
-        });
-
-        return () => {
-            socket.disconnect();
-        };
+        socket.on("ordem:removida", () => carregarAreaCliente());
+        socket.on("connect_error", (error) => console.warn("Canal do cliente:", error.message));
+        return () => socket.disconnect();
     }, []);
 
-    async function carregarEstadoNotificacoes() {
-        const estado = await obterEstadoNotificacoes();
-        setPermissaoNotificacao(estado);
+    const pendentes = useMemo(() => ordens.filter(precisaAprovar), [ordens]);
+    const historico = useMemo(() => filtrarHistorico(ordens, busca), [ordens, busca]);
 
-        if (estado === "granted") {
-            try {
-                await sincronizarNotificacoesJaPermitidas();
-            } catch (error) {
-                console.warn("Não foi possível sincronizar as notificações:", error.message);
-            }
-        }
-    }
-
-    async function solicitarNotificacoes() {
-        try {
-            setAtivandoNotificacoes(true);
-            setErro("");
-            setSucesso("");
-
-            await ativarNotificacoes();
-            setPermissaoNotificacao("granted");
-            setSucesso("Notificações do navegador ativadas com sucesso.");
-        } catch (error) {
-            setPermissaoNotificacao(Notification.permission);
-            setErro(error.message || "Não foi possível ativar as notificações.");
-        } finally {
-            setAtivandoNotificacoes(false);
-        }
-    }
-
-    async function sair() {
-        try {
-            await desativarNotificacoes();
-        } catch (error) {
-            console.warn("Não foi possível remover a assinatura de notificações:", error.message);
-        } finally {
-            localStorage.removeItem("clienteToken");
-            localStorage.removeItem("clienteDados");
-            navigate("/cliente/login");
-        }
-    }
-
-    function traduzirStatus(status) {
-        switch (status) {
-            case "PENDENTE":
-                return "Pendente";
-            case "ABERTA":
-                return "Aberta";
-            case "EM_ANDAMENTO":
-                return "Em andamento";
-            case "CONCLUIDA":
-                return "Concluída";
-            case "ENCERRADA":
-                return "Encerrada";
-            case "CANCELADA":
-                return "Cancelada";
-            default:
-                return status || "-";
-        }
-    }
-
-    function classeStatus(status) {
-        switch (status) {
-            case "PENDENTE":
-            case "ABERTA":
-                return "cliente-badge cliente-badge-blue";
-            case "EM_ANDAMENTO":
-                return "cliente-badge cliente-badge-yellow";
-            case "CONCLUIDA":
-            case "ENCERRADA":
-                return "cliente-badge cliente-badge-green";
-            case "CANCELADA":
-                return "cliente-badge cliente-badge-red";
-            default:
-                return "cliente-badge cliente-badge-gray";
-        }
-    }
-
-    function traduzirStatusOrcamento(status) {
-        switch (status) {
-            case "PENDENTE":
-                return "Pendente";
-            case "APROVADO":
-                return "Aprovado";
-            case "REPROVADO":
-                return "Reprovado";
-            default:
-                return status || "Pendente";
-        }
-    }
-
-    function classeStatusOrcamento(status) {
-        switch (status) {
-            case "APROVADO":
-                return "cliente-badge cliente-badge-green";
-            case "REPROVADO":
-                return "cliente-badge cliente-badge-red";
-            case "PENDENTE":
-            default:
-                return "cliente-badge cliente-badge-yellow";
-        }
-    }
-
-    function formatarValor(valor) {
-        return Number(valor || 0).toLocaleString("pt-BR", {
-            style: "currency",
-            currency: "BRL",
-        });
-    }
-
-    function formatarData(data) {
-        if (!data) return "-";
-
-        return new Date(data).toLocaleDateString("pt-BR");
-    }
-
-    function montarUrlFoto(caminho) {
-        if (!caminho) return "";
-
-        if (caminho.startsWith("http")) {
-            return caminho;
-        }
-
-        const baseUrl = clienteApi.defaults.baseURL || "https://api.meceasy.com.br";
-
-        return `${baseUrl}${caminho}`;
-    }
-
-    function fotosDaOrdem(ordem) {
-        return ordem.fotos_vistoria || [];
-    }
-
-    async function responderOrcamento(ordemId, statusOrcamento) {
+    async function responderOrcamento(ordemId, resposta) {
         try {
             setRespondendoId(ordemId);
-            setErro("");
-            setSucesso("");
-
+            setErro(""); setSucesso("");
             await clienteApi.patch(`/portal-cliente/ordens/${ordemId}/orcamento`, {
-                status_orcamento: statusOrcamento,
-                observacao_cliente: observacoes[ordemId] || null,
+                status_orcamento: resposta,
+                observacao_cliente: observacoes[ordemId]?.trim() || null,
             });
-
-            setSucesso(
-                statusOrcamento === "APROVADO"
-                    ? "Orçamento aprovado com sucesso."
-                    : "Orçamento reprovado com sucesso."
-            );
-
+            setConfirmacao(null);
+            setSucesso(resposta === "APROVADO"
+                ? `Orçamento da OS #${ordemId} aprovado. A oficina foi informada.`
+                : `Orçamento da OS #${ordemId} recusado. A oficina foi informada.`);
             await carregarAreaCliente();
         } catch (error) {
-            setErro(
-                error.response?.data?.mensagem ||
-                "Erro ao responder orçamento."
-            );
+            setErro(error.response?.data?.mensagem || "Não foi possível enviar sua resposta. Tente novamente.");
+            setConfirmacao(null);
         } finally {
             setRespondendoId(null);
         }
     }
 
+    function abrirHistorico(id) {
+        setBusca("");
+        setAbertaId(id);
+        window.requestAnimationFrame(() => {
+            document.getElementById(`cliente-os-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+    }
+
+    async function sair() {
+        try { await desativarNotificacoes(); }
+        catch (error) { console.warn("Notificações:", error.message); }
+        finally {
+            localStorage.removeItem("clienteToken");
+            localStorage.removeItem("clienteDados");
+            navigate("/cliente/login", { replace: true });
+        }
+    }
+
+    async function solicitarNotificacoes() {
+        try {
+            setAtivandoNotificacoes(true); setErro("");
+            await ativarNotificacoes();
+            setPermissaoNotificacao("granted");
+            setSucesso("Notificações ativadas.");
+        } catch (error) {
+            setPermissaoNotificacao(Notification.permission);
+            setErro(error.message || "Não foi possível ativar as notificações.");
+        } finally { setAtivandoNotificacoes(false); }
+    }
+
+    function urlFoto(caminho) {
+        if (!caminho) return "";
+        if (/^https:\/\//i.test(caminho)) return caminho;
+        return `${clienteApi.defaults.baseURL}${caminho.startsWith("/") ? "" : "/"}${caminho}`;
+    }
+
     return (
-        <div className="cliente-area-page">
+        <div className="cliente-area-page cliente-portal-simples">
             <header className="cliente-area-header">
                 <div className="cliente-header-content">
-                    <div className="cliente-header-brand">
-                        <img src={logo} alt="MecEasy" />
-                        <div>
-                            <h4>MecEasy</h4>
-                            <span>Área do Cliente</span>
-                        </div>
-                    </div>
-
-                    <button className="cliente-logout-btn" onClick={sair}>
-                        <i className="bi bi-box-arrow-right me-1"></i>
-                        Sair
-                    </button>
+                    <div className="cliente-header-brand"><img src={logo} alt="MecEasy" /><div><h4>MecEasy</h4><span>Área do cliente</span></div></div>
+                    <button type="button" className="cliente-logout-btn" onClick={sair}><i className="bi bi-box-arrow-right" aria-hidden="true" /> Sair</button>
                 </div>
             </header>
-
             <main className="cliente-area-content">
-                {carregando ? (
-                    <div className="cliente-loading">
-                        <div className="spinner"></div>
-                        <p>Carregando suas informações...</p>
-                    </div>
-                ) : (
-                    <>
-                        <section className="cliente-welcome-card">
-                            <div>
-                                <span>Bem-vindo</span>
-                                <h1>{cliente?.nome}</h1>
-                                <p>
-                                    Acompanhe abaixo seus veículos, histórico de serviços,
-                                    vistorias e orçamentos pendentes.
-                                </p>
-                            </div>
+                {carregando && !cliente ? <div className="cliente-loading" role="status"><div className="spinner" /><p>Buscando seus serviços...</p></div> : <>
+                    <section className="cliente-welcome-card" aria-label="Boas-vindas">
+                        <div><span>Bem-vindo à sua área</span><h1>{cliente?.nome || "Cliente"}</h1><p>Acompanhe seus serviços e consulte os orçamentos da oficina.</p></div>
+                    </section>
 
-                            <div className="cliente-info-box">
-                                <strong>CPF/CNPJ</strong>
-                                <span>{cliente?.cpf_cnpj}</span>
-                            </div>
-                        </section>
+                    {erro && <div className="alert alert-danger cliente-aviso" role="alert">{erro} <button type="button" className="btn btn-sm btn-outline-danger ms-2" onClick={() => carregarAreaCliente({ mostrarCarregamento: true })}>Tentar novamente</button></div>}
+                    {sucesso && <div className="alert alert-success cliente-aviso" role="status">{sucesso}</div>}
 
-                        {suporteNotificacoes() && permissaoNotificacao !== "granted" && (
-                            <section className="cliente-notification-card">
-                                <div>
-                                    <span className="cliente-notification-eyebrow">Notificações</span>
-                                    <h3>Receba atualizações da sua ordem de serviço</h3>
-                                    <p>
-                                        Permita as notificações do navegador para ser avisado quando houver mudanças no status da sua OS.
-                                    </p>
-                                </div>
-
-                                <button
-                                    type="button"
-                                    className="cliente-notification-btn"
-                                    onClick={solicitarNotificacoes}
-                                    disabled={ativandoNotificacoes || permissaoNotificacao === "denied"}
-                                >
-                                    <i className="bi bi-bell-fill me-2"></i>
-                                    {ativandoNotificacoes
-                                        ? "Ativando..."
-                                        : permissaoNotificacao === "denied"
-                                            ? "Notificações bloqueadas"
-                                            : "Ativar notificações"}
-                                </button>
-                            </section>
-                        )}
-
-                        {permissaoNotificacao === "granted" && (
-                            <div className="cliente-notification-status">
-                                <i className="bi bi-bell-fill me-2"></i>
-                                Notificações do navegador estão ativadas.
-                            </div>
-                        )}
-
-                        {erro && (
-                            <div className="alert alert-danger" role="alert">
-                                {erro}
-                            </div>
-                        )}
-
-                        {sucesso && (
-                            <div className="alert alert-success" role="alert">
-                                {sucesso}
-                            </div>
-                        )}
-
-                        <section className="cliente-section">
-                            <div className="cliente-section-title">
-                                <h2>Meus veículos</h2>
-                                <p>Veículos vinculados ao seu cadastro.</p>
-                            </div>
-
-                            {veiculos.length === 0 ? (
-                                <div className="cliente-empty-card">
-                                    Nenhum veículo vinculado ao seu cadastro.
-                                </div>
-                            ) : (
-                                <div className="cliente-veiculos-grid">
-                                    {veiculos.map((veiculo) => (
-                                        <div className="cliente-veiculo-card" key={veiculo.id}>
-                                            <div className="cliente-veiculo-icon">
-                                                <i className="bi bi-car-front"></i>
-                                            </div>
-
-                                            <div>
-                                                <h5>{veiculo.placa}</h5>
-                                                <p>{veiculo.modelo}</p>
-                                                {veiculo.observacoes && (
-                                                    <span>{veiculo.observacoes}</span>
-                                                )}
-                                            </div>
+                    {pendentes.length > 0 && (
+                        <section className="cliente-section cliente-pendentes" aria-labelledby="titulo-pendentes">
+                            <div className="cliente-section-title"><span className="cliente-kicker"><i className="bi bi-exclamation-circle-fill" aria-hidden="true" /> Precisa da sua atenção</span><h2 id="titulo-pendentes">{pendentes.length === 1 ? "Você tem um orçamento para responder" : `Você tem ${pendentes.length} orçamentos para responder`}</h2><p>Confira os valores e escolha aprovar ou recusar.</p></div>
+                            {pendentes.map((ordem) => (
+                                <article className="cliente-pendente-card" key={ordem.id}>
+                                    <div className="cliente-pendente-topo"><div><span className="cliente-os-data">OS #{ordem.id} · {formatarDataCliente(dataOrdem(ordem))}</span><h3>{ordem.veiculo ? `${ordem.veiculo.modelo} · ${ordem.veiculo.placa}` : "Seu veículo"}</h3></div><span className="cliente-badge cliente-badge-yellow">Aguardando sua resposta</span></div>
+                                    <TabelaOrcamento ordem={ordem} />
+                                    <label className="cliente-label-opcional" htmlFor={`mensagem-${ordem.id}`}>Mensagem para a oficina <small>(opcional)</small></label>
+                                    <textarea id={`mensagem-${ordem.id}`} className="cliente-mensagem" rows={2} placeholder="Escreva aqui se quiser enviar alguma informação" value={observacoes[ordem.id] || ""} onChange={(e) => setObservacoes((antigas) => ({ ...antigas, [ordem.id]: e.target.value }))} />
+                                    {confirmacao?.id === ordem.id ? (
+                                        <div className="cliente-confirmar" role="group" aria-label="Confirmar resposta ao orçamento">
+                                            <strong>Confirmar {confirmacao.resposta === "APROVADO" ? "aprovação" : "recusa"}?</strong>
+                                            <p>Esta resposta será enviada à oficina e não poderá ser alterada pelo portal.</p>
+                                            <div className="cliente-pendente-acoes"><button type="button" className={confirmacao.resposta === "APROVADO" ? "cliente-acao-aprovar" : "cliente-acao-recusar"} disabled={respondendoId === ordem.id} onClick={() => responderOrcamento(ordem.id, confirmacao.resposta)}>{respondendoId === ordem.id ? "Enviando..." : "Sim, confirmar"}</button><button type="button" className="cliente-acao-neutra" disabled={respondendoId === ordem.id} onClick={() => setConfirmacao(null)}>Voltar</button></div>
                                         </div>
-                                    ))}
-                                </div>
-                            )}
+                                    ) : (
+                                        <div className="cliente-pendente-acoes"><button type="button" className="cliente-acao-aprovar" onClick={() => setConfirmacao({ id: ordem.id, resposta: "APROVADO" })}><i className="bi bi-check-circle" aria-hidden="true" /> Aprovar orçamento</button><button type="button" className="cliente-acao-recusar" onClick={() => setConfirmacao({ id: ordem.id, resposta: "REPROVADO" })}><i className="bi bi-x-circle" aria-hidden="true" /> Recusar orçamento</button></div>
+                                    )}
+                                </article>
+                            ))}
                         </section>
+                    )}
 
-                        <section className="cliente-section">
-                            <div className="cliente-section-title">
-                                <h2>Histórico de ordens de serviço</h2>
-                                <p>Acompanhe status, valores, vistoria e aprovação de orçamento.</p>
-                            </div>
+                    <section className="cliente-section" aria-labelledby="titulo-veiculos">
+                        <div className="cliente-section-title"><h2 id="titulo-veiculos">Meus veículos</h2><p>Veículos cadastrados na oficina.</p></div>
+                        {veiculos.length === 0 ? <div className="cliente-empty-card">Nenhum veículo cadastrado.</div> : (
+                            <div className="cliente-veiculos-grid">{veiculos.map((veiculo) => (
+                                <div className="cliente-veiculo-card" key={veiculo.id}><div className="cliente-veiculo-icon"><i className="bi bi-car-front" aria-hidden="true" /></div><div><h3>{veiculo.modelo}</h3><p>Placa: <strong>{veiculo.placa}</strong></p></div></div>
+                            ))}</div>
+                        )}
+                    </section>
 
-                            {ordens.length === 0 ? (
-                                <div className="cliente-empty-card">
-                                    Nenhuma ordem de serviço encontrada.
-                                </div>
-                            ) : (
-                                <div className="cliente-os-list">
-                                    {ordens.map((ordem) => {
-                                        const fotos = fotosDaOrdem(ordem);
+                    <section className="cliente-section" aria-labelledby="titulo-historico">
+                        <div className="cliente-section-title"><h2 id="titulo-historico">Histórico de serviços</h2><p>Toque em uma ordem de serviço para ver os detalhes.</p></div>
+                        <div className="cliente-busca"><label htmlFor="cliente-busca-os"><i className="bi bi-search" aria-hidden="true" /> Pesquisar serviço</label><div className="cliente-busca-campo"><i className="bi bi-search" aria-hidden="true" /><input type="search" id="cliente-busca-os" placeholder="Ex.: troca de óleo, placa ou data" value={busca} onChange={(e) => setBusca(e.target.value)} />{busca && <button type="button" onClick={() => setBusca("")} aria-label="Limpar pesquisa"><i className="bi bi-x-lg" aria-hidden="true" /></button>}</div><small>Pesquisa pela solicitação, conclusão, veículo, número ou data da OS.</small></div>
+                        {ordens.length === 0 ? <div className="cliente-empty-card">Ainda não há ordens de serviço para consultar.</div> : historico.length === 0 ? <div className="cliente-empty-card">Nenhuma ordem encontrada. Experimente outra palavra.</div> : (
+                            <div className="cliente-historico-lista">{historico.map((ordem) => {
+                                const expandida = abertaId === ordem.id;
+                                const fotos = ordem.fotos_vistoria || [];
+                                return <article className="cliente-historico-card" id={`cliente-os-${ordem.id}`} key={ordem.id}>
+                                    <button type="button" className="cliente-historico-resumo" aria-expanded={expandida} aria-controls={`cliente-os-detalhes-${ordem.id}`} onClick={() => setAbertaId(expandida ? null : ordem.id)}>
+                                        <div className="cliente-historico-data"><i className="bi bi-calendar3" aria-hidden="true" /><span>{formatarDataCliente(dataOrdem(ordem))}</span><small>OS #{ordem.id}</small></div>
+                                        <div className="cliente-historico-veiculo"><strong>{ordem.veiculo ? ordem.veiculo.modelo : "Veículo"}</strong><span>{ordem.veiculo?.placa || ""}</span></div>
+                                        <Situacao ordem={ordem} />
+                                        <span className="cliente-historico-seta" aria-hidden="true"><i className={`bi bi-chevron-${expandida ? "up" : "down"}`} /></span>
+                                        <span className="cliente-sr-only">{expandida ? "Fechar detalhes" : "Abrir detalhes"}</span>
+                                    </button>
+                                    {expandida && <div className="cliente-historico-detalhes" id={`cliente-os-detalhes-${ordem.id}`}>
+                                        <div className="cliente-texto-atendimento"><h3>O que foi solicitado</h3><p>{ordem.solicitado || "Não informado."}</p></div>
+                                        {FINALIZADA.has(ordem.status) && <div className="cliente-texto-atendimento"><h3>Conclusão do serviço</h3><p>{ordem.conclusao || "A oficina não informou uma conclusão por escrito."}</p></div>}
+                                        {ordem.status === "CANCELADA" && ordem.motivo_cancelamento && <div className="cliente-texto-atendimento"><h3>Cancelamento</h3><p>{ordem.motivo_cancelamento}</p></div>}
+                                        <div className="cliente-detalhes-meta"><div><span>Valor informado</span><strong>{moeda(ordem.valor_total)}</strong></div>{ordem.data_conclusao && <div><span>Data da conclusão</span><strong>{formatarDataCliente(ordem.data_conclusao)}</strong></div>}</div>
+                                        {temOrcamento(ordem) && <details className="cliente-subdetalhe"><summary><i className="bi bi-receipt" aria-hidden="true" /> Ver peças e mão de obra <i className="bi bi-chevron-down" aria-hidden="true" /></summary><TabelaOrcamento ordem={ordem} />{ordem.aprovacao_manual && <p className="cliente-nota">A aprovação foi registrada pela oficina por outro meio.</p>}{ordem.observacao_cliente && <p className="cliente-nota"><strong>Sua mensagem:</strong> {ordem.observacao_cliente}</p>}{precisaAprovar(ordem) && <button type="button" className="cliente-acao-neutra" onClick={() => document.getElementById("titulo-pendentes")?.scrollIntoView({ behavior: "smooth" })}>Responder orçamento acima</button>}</details>}
+                                        {fotos.length > 0 && <details className="cliente-subdetalhe"><summary><i className="bi bi-images" aria-hidden="true" /> Fotos da entrada ({fotos.length}) <i className="bi bi-chevron-down" aria-hidden="true" /></summary><div className="cliente-vistoria-grid">{fotos.map((foto) => <a key={foto.id} href={urlFoto(foto.caminho_arquivo)} target="_blank" rel="noreferrer" className="cliente-vistoria-card" title="Abrir foto da entrada"><img src={urlFoto(foto.caminho_arquivo)} alt={`Vistoria do veículo, foto ${foto.id}`} loading="lazy" /><span>Ver foto</span></a>)}</div></details>}
+                                    </div>}
+                                </article>;
+                            })}</div>
+                        )}
+                    </section>
 
-                                        return (
-                                            <div className="cliente-os-card" key={ordem.id}>
-                                                <div className="cliente-os-header">
-                                                    <div>
-                                                        <span>OS #{ordem.id}</span>
-                                                        <h5>
-                                                            {ordem.veiculo
-                                                                ? `${ordem.veiculo.placa} - ${ordem.veiculo.modelo}`
-                                                                : "Veículo não informado"}
-                                                        </h5>
-                                                    </div>
-
-                                                    <div className="cliente-os-badges">
-                                                        <span className={classeStatus(ordem.status)}>
-                                                            {traduzirStatus(ordem.status)}
-                                                        </span>
-
-                                                        <span
-                                                            className={classeStatusOrcamento(
-                                                                ordem.status_orcamento || "PENDENTE"
-                                                            )}
-                                                        >
-                                                            Orçamento{" "}
-                                                            {traduzirStatusOrcamento(
-                                                                ordem.status_orcamento || "PENDENTE"
-                                                            )}
-                                                        </span>
-                                                    </div>
-                                                </div>
-
-                                                <div className="cliente-os-body">
-                                                    <div>
-                                                        <strong>Solicitado</strong>
-                                                        <p>{ordem.solicitado || "-"}</p>
-                                                    </div>
-
-                                                    {["CONCLUIDA", "ENCERRADA"].includes(ordem.status) && (
-                                                        <div>
-                                                            <strong>Conclusão do serviço</strong>
-                                                            <p style={{ whiteSpace: "pre-wrap" }}>{ordem.conclusao || "A oficina ainda não registrou os detalhes da conclusão."}</p>
-                                                        </div>
-                                                    )}
-                                                </div>
-
-                                                <div className="cliente-vistoria-box">
-                                                    <div className="cliente-vistoria-header">
-                                                        <div>
-                                                            <strong>Fotos da vistoria</strong>
-                                                            <p>
-                                                                Imagens registradas pela oficina na entrada do veículo.
-                                                            </p>
-                                                        </div>
-
-                                                        <span>{fotos.length} foto(s)</span>
-                                                    </div>
-
-                                                    {fotos.length === 0 ? (
-                                                        <div className="cliente-vistoria-empty">
-                                                            Nenhuma foto de vistoria cadastrada para esta OS.
-                                                        </div>
-                                                    ) : (
-                                                        <div className="cliente-vistoria-grid">
-                                                            {fotos.map((foto) => (
-                                                                <a
-                                                                    key={foto.id}
-                                                                    href={montarUrlFoto(foto.caminho_arquivo)}
-                                                                    target="_blank"
-                                                                    rel="noreferrer"
-                                                                    className="cliente-vistoria-card"
-                                                                    title="Abrir foto"
-                                                                >
-                                                                    <img
-                                                                        src={montarUrlFoto(foto.caminho_arquivo)}
-                                                                        alt="Foto da vistoria"
-                                                                    />
-
-                                                                    <span>Foto #{foto.id}</span>
-                                                                </a>
-                                                            ))}
-                                                        </div>
-                                                    )}
-                                                </div>
-
-                                                <div className="cliente-vistoria-box">
-                                                    <div className="cliente-vistoria-header">
-                                                        <div>
-                                                            <strong>Orçamento detalhado</strong>
-                                                            <p>Peças e serviços vinculados à ordem de serviço.</p>
-                                                        </div>
-                                                    </div>
-
-                                                    {(ordem.pecas_os || []).length > 0 && (
-                                                        <div className="table-responsive mb-3">
-                                                            <table className="table table-sm align-middle mb-0">
-                                                                <thead><tr><th>Peça</th><th>Qtd.</th><th>Unitário</th><th>Subtotal</th></tr></thead>
-                                                                <tbody>
-                                                                    {(ordem.pecas_os || []).map((item) => (
-                                                                        <tr key={`p-${item.id}`}>
-                                                                            <td>{item.peca?.nome || "Peça"}</td>
-                                                                            <td>{item.quantidade}</td>
-                                                                            <td>{formatarValor(item.valor_unitario)}</td>
-                                                                            <td>{formatarValor(Number(item.quantidade) * Number(item.valor_unitario))}</td>
-                                                                        </tr>
-                                                                    ))}
-                                                                </tbody>
-                                                            </table>
-                                                        </div>
-                                                    )}
-
-                                                    {(ordem.servicos_os || []).length > 0 && (
-                                                        <div className="table-responsive">
-                                                            <table className="table table-sm align-middle mb-0">
-                                                                <thead><tr><th>Serviço</th><th>Valor</th></tr></thead>
-                                                                <tbody>
-                                                                    {(ordem.servicos_os || []).map((item) => (
-                                                                        <tr key={`s-${item.id}`}>
-                                                                            <td>{item.servico?.descricao || "Serviço"}</td>
-                                                                            <td>{formatarValor(item.valor_servico)}</td>
-                                                                        </tr>
-                                                                    ))}
-                                                                </tbody>
-                                                            </table>
-                                                        </div>
-                                                    )}
-
-                                                    {(ordem.pecas_os || []).length === 0 && (ordem.servicos_os || []).length === 0 && (
-                                                        <div className="cliente-vistoria-empty">Nenhum item detalhado cadastrado neste orçamento.</div>
-                                                    )}
-                                                </div>
-
-                                                {ordem.status === "CANCELADA" && ordem.motivo_cancelamento && (
-                                                    <div className="alert alert-danger mt-3">
-                                                        <strong>Motivo do cancelamento:</strong> {ordem.motivo_cancelamento}
-                                                    </div>
-                                                )}
-
-                                                <div className="cliente-os-footer">
-                                                    <div>
-                                                        <strong>Valor</strong>
-                                                        <span>{formatarValor(ordem.valor_total)}</span>
-                                                    </div>
-
-                                                    <div>
-                                                        <strong>Data de conclusão</strong>
-                                                        <span>{formatarData(ordem.data_conclusao)}</span>
-                                                    </div>
-
-                                                    <div>
-                                                        <strong>Resposta do orçamento</strong>
-                                                        <span>
-                                                            {formatarData(ordem.data_resposta_orcamento)}
-                                                        </span>
-                                                    </div>
-                                                </div>
-
-                                                {(ordem.status_orcamento || "PENDENTE") === "PENDENTE" && ["PENDENTE", "ABERTA"].includes(ordem.status) && (
-                                                    <div className="cliente-orcamento-box">
-                                                        <label className="form-label">
-                                                            Observação para a oficina
-                                                        </label>
-
-                                                        <textarea
-                                                            className="form-control"
-                                                            rows="3"
-                                                            value={observacoes[ordem.id] || ""}
-                                                            onChange={(e) =>
-                                                                setObservacoes({
-                                                                    ...observacoes,
-                                                                    [ordem.id]: e.target.value,
-                                                                })
-                                                            }
-                                                            placeholder="Opcional: deixe uma observação sobre o orçamento"
-                                                        ></textarea>
-
-                                                        <div className="cliente-orcamento-actions">
-                                                            <button
-                                                                className="btn btn-success"
-                                                                disabled={respondendoId === ordem.id}
-                                                                onClick={() =>
-                                                                    responderOrcamento(ordem.id, "APROVADO")
-                                                                }
-                                                            >
-                                                                <i className="bi bi-check-circle me-1"></i>
-                                                                Aprovar orçamento
-                                                            </button>
-
-                                                            <button
-                                                                className="btn btn-outline-danger"
-                                                                disabled={respondendoId === ordem.id}
-                                                                onClick={() =>
-                                                                    responderOrcamento(ordem.id, "REPROVADO")
-                                                                }
-                                                            >
-                                                                <i className="bi bi-x-circle me-1"></i>
-                                                                Reprovar orçamento
-                                                            </button>
-                                                        </div>
-                                                    </div>
-                                                )}
-
-                                                {(ordem.status_orcamento || "PENDENTE") !== "PENDENTE" && (
-                                                    <div className="cliente-orcamento-respondido">
-                                                        {ordem.aprovacao_manual ? <>
-                                                            <strong>Aprovação registrada pela oficina</strong>
-                                                            <p>A autorização foi informada à oficina por outro meio e registrada no atendimento. Este registro não é uma assinatura digital no portal.</p>
-                                                        </> : <>
-                                                            <strong>Observação enviada:</strong>
-                                                            <p>{ordem.observacao_cliente || "Nenhuma observação."}</p>
-                                                        </>}
-                                                    </div>
-                                                )}
-                                            </div>
-                                        );
-                                    })}
-                                </div>
-                            )}
-                        </section>
-                    </>
-                )}
+                    {suporteNotificacoes() && permissaoNotificacao !== "granted" && <section className="cliente-notificacao-simples"><div><h2><i className="bi bi-bell" aria-hidden="true" /> Receber avisos</h2><p>Ative notificações para ser avisado quando seu serviço mudar de situação.</p></div><button type="button" onClick={solicitarNotificacoes} disabled={ativandoNotificacoes || permissaoNotificacao === "denied"}>{ativandoNotificacoes ? "Ativando..." : permissaoNotificacao === "denied" ? "Notificações bloqueadas" : "Ativar avisos"}</button></section>}
+                </>}
             </main>
         </div>
     );

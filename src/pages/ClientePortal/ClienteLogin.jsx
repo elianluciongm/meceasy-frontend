@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import clienteApi from "../../services/clienteApi";
 import logo from "../../assets/logo.png";
@@ -14,6 +14,26 @@ function ClienteLogin() {
     const [sucesso, setSucesso] = useState("");
     const [carregando, setCarregando] = useState(false);
     const [reenviando, setReenviando] = useState(false);
+    const [verificandoSessao, setVerificandoSessao] = useState(Boolean(localStorage.getItem("clienteToken")));
+
+    useEffect(() => {
+        // Um cliente que já confirmou seu código não precisa repeti-lo ao voltar ao site.
+        if (!localStorage.getItem("clienteToken")) return;
+        let ativo = true;
+        clienteApi.get("/portal-cliente/minha-area")
+            .then(() => { if (ativo) navigate("/cliente/area", { replace: true }); })
+            .catch((error) => {
+                if (!ativo) return;
+                if ([401, 403, 404].includes(error.response?.status)) {
+                    localStorage.removeItem("clienteToken");
+                    localStorage.removeItem("clienteDados");
+                } else {
+                    setErro("Não foi possível verificar seu acesso. Confira sua conexão e tente novamente.");
+                }
+            })
+            .finally(() => { if (ativo) setVerificandoSessao(false); });
+        return () => { ativo = false; };
+    }, [navigate]);
 
     async function solicitarCodigo(e) {
         e.preventDefault();
@@ -71,7 +91,7 @@ function ClienteLogin() {
                 JSON.stringify(response.data.cliente)
             );
 
-            navigate("/cliente/area");
+            navigate("/cliente/area", { replace: true });
         } catch (error) {
             setErro(
                 error.response?.data?.mensagem ||
@@ -104,6 +124,8 @@ function ClienteLogin() {
             setReenviando(false);
         }
     }
+
+    if (verificandoSessao) return <div className="cliente-login-page cliente-login-loading" role="status"><div className="spinner" /><p>Verificando seu acesso...</p></div>;
 
     return (
         <div className="cliente-login-page">
@@ -277,7 +299,7 @@ function ClienteLogin() {
                         <i className="bi bi-shield-lock-fill"></i>
                         <div>
                             <strong>Acesso protegido por código</strong>
-                            <span>O código é temporário e não fica armazenado em texto no banco de dados.</span>
+                            <span>Após confirmar seu código, este dispositivo permanece conectado por até 7 dias. Em aparelhos compartilhados, use Sair ao terminar.</span>
                         </div>
                     </div>
                 </div>
