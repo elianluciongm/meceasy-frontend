@@ -53,6 +53,8 @@ function OrdensServico() {
     const [retornarParaVisualizacao, setRetornarParaVisualizacao] = useState(false);
     const [filtroRapido, setFiltroRapido] = useState("TODAS");
     const [buscaGeral, setBuscaGeral] = useState("");
+    const [limiteVisivel, setLimiteVisivel] = useState(12);
+    const [menuOsAberto, setMenuOsAberto] = useState(null);
     const [aprovandoManual, setAprovandoManual] = useState(false);
     const [gerandoLinkOrcamento, setGerandoLinkOrcamento] = useState(false);
     const [ordemEditando, setOrdemEditando] = useState(null);
@@ -107,6 +109,23 @@ function OrdensServico() {
     useAtualizacaoTempoReal(["ordens-servico", "clientes", "veiculos", "vinculos", "pecas", "servicos"], carregarDados);
 
     useEffect(() => { carregarDados(); }, []);
+
+    // Pesquisa e filtros sempre começam pela primeira página; não usamos rolagem lateral.
+    useEffect(() => { setLimiteVisivel(12); setMenuOsAberto(null); }, [buscaGeral, filtros, filtroRapido]);
+    useEffect(() => {
+        if (menuOsAberto === null) return undefined;
+        const fecharMenu = (evento) => {
+            if (evento.type === "keydown" && evento.key !== "Escape") return;
+            if (evento.type === "pointerdown" && evento.target.closest?.(".os-compact-more")) return;
+            setMenuOsAberto(null);
+        };
+        document.addEventListener("pointerdown", fecharMenu);
+        document.addEventListener("keydown", fecharMenu);
+        return () => {
+            document.removeEventListener("pointerdown", fecharMenu);
+            document.removeEventListener("keydown", fecharMenu);
+        };
+    }, [menuOsAberto]);
 
     // Impede que o scroll do mouse/touch movimente a lista de trás enquanto a OS está aberta.
     useEffect(() => {
@@ -689,32 +708,81 @@ function OrdensServico() {
         return grupoA - grupoB || Number(b.id) - Number(a.id);
     });
 
-    function renderTabela(lista, mensagemVazia) {
+    function renderLista(lista, mensagemVazia) {
         if (!lista.length) return <div className="os-list-empty"><i className="bi bi-search" /><strong>{mensagemVazia}</strong><p>Tente buscar por outro nome, placa ou limpar os filtros.</p></div>;
-        return (
-            <div className="table-responsive os-list-table-wrap"><table className="table table-hover align-middle os-list-table"><thead><tr><th>Ordem</th><th>Cliente e veículo</th><th>Solicitação</th><th>Situação</th><th>Orçamento</th><th className="text-end">Ações</th></tr></thead><tbody>
-                {lista.map((ordem) => {
-                    const cliente = buscarCliente(ordem); const veiculo = buscarVeiculo(ordem); const etapa = obterEtapa(ordem);
+        const exibidas = lista.slice(0, limiteVisivel);
+        const restantes = lista.length - exibidas.length;
+        return <>
+            <div className="os-compact-list" role="list" aria-label="Lista de ordens de serviço">
+                {exibidas.map((ordem) => {
+                    const cliente = buscarCliente(ordem);
+                    const veiculo = buscarVeiculo(ordem);
+                    const etapa = obterEtapa(ordem);
                     const editavel = !["ENCERRADA", "CANCELADA"].includes(ordem.status);
                     const temItensOrcamento = (ordem.pecas_os?.length || 0) + (ordem.servicos_os?.length || 0) > 0;
-                    return <tr key={ordem.id}>
-                        <td data-label="Ordem"><strong className="os-list-id">OS #{ordem.id}</strong><small className="os-list-date">{ordem.data_criacao ? formatarDataCurtaOficina(ordem.data_criacao) : ""}</small></td>
-                        <td data-label="Cliente e veículo"><strong>{cliente?.nome || "-"}</strong><div className="os-list-car"><i className="bi bi-car-front" /> {veiculo?.placa || "-"} · {veiculo?.modelo || "Veículo"}</div></td>
-                        <td data-label="Solicitação" className="os-request-cell" title={ordem.solicitado || ""}>{ordem.solicitado || "-"}</td>
-                        <td data-label="Situação"><span className={`os-stage-badge ${etapa.classe}`}>{etapa.titulo}</span></td>
-                        <td data-label="Orçamento"><strong>{moeda(ordem.valor_total)}</strong><small className="os-list-budget"><span className={classeOrcamento(ordem)}>{traduzirOrcamento(ordem)}</span></small></td>
-                        <td data-label="Ações"><div className="os-list-actions">
-                            {etapa.chave === "REVISAR_ORCAMENTO" ? <button type="button" className="btn btn-sm btn-warning os-list-primary" onClick={() => abrirEditar(ordem, "orcamento")}><i className="bi bi-pencil-square me-1" />Revisar orçamento</button> : etapa.chave === "AGUARDANDO_APROVACAO" ? (temItensOrcamento ? <button type="button" className="btn btn-sm btn-success os-list-primary" disabled={gerandoLinkOrcamento} onClick={() => solicitarAprovacaoWhatsApp(ordem)}><i className="bi bi-whatsapp me-1" />Enviar orçamento</button> : <button type="button" className="btn btn-sm btn-primary os-list-primary" onClick={() => { setRetornarParaVisualizacao(false); abrirEditar(ordem, "orcamento"); }}><i className="bi bi-plus-circle me-1" />Montar orçamento</button>) : <button type="button" className="btn btn-sm btn-primary os-list-primary" onClick={() => abrirVisualizar(ordem)}><i className="bi bi-eye me-1" />Abrir OS</button>}
-                            {etapa.chave === "AGUARDANDO_APROVACAO" && <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => abrirVisualizar(ordem)}><i className="bi bi-eye me-1" />Ver OS</button>}
-                            {ordem.status === "EM_ANDAMENTO" && ordem.status_orcamento === "APROVADO" && <button type="button" className="btn btn-sm btn-outline-warning" onClick={() => { setRetornarParaVisualizacao(false); abrirEditar(ordem, "orcamento"); }}><i className="bi bi-plus-circle me-1" />Orçamento adicional</button>}
-                            {editavel && <button type="button" className="btn btn-sm btn-outline-primary" onClick={() => { setRetornarParaVisualizacao(false); abrirEditar(ordem, etapa.chave === "AGUARDANDO_APROVACAO" ? "orcamento" : "entrada"); }}><i className="bi bi-pencil-square me-1" />Editar</button>}
-                            {ordem.status === "CONCLUIDA" && <button type="button" className="btn btn-sm btn-outline-success" onClick={() => avisarConclusao(ordem)}><i className="bi bi-whatsapp me-1" />Avisar</button>}
-                            {podeExcluir && ["PENDENTE", "ABERTA"].includes(ordem.status) && <button type="button" aria-label={`Excluir OS ${ordem.id}`} title="Excluir ordem" className="btn btn-sm btn-outline-danger" onClick={() => deletarOrdem(ordem.id)}><i className="bi bi-trash" /></button>}
-                        </div></td>
-                    </tr>;
+                    const emAndamentoAprovada = ordem.status === "EM_ANDAMENTO" && ordem.status_orcamento === "APROVADO";
+                    const nomeSituacao = etapa.chave === "AGUARDANDO_APROVACAO"
+                        ? ordem.status === "EM_ANDAMENTO" ? "Novo orçamento pendente" : "Aguardando cliente"
+                        : etapa.chave === "REVISAR_ORCAMENTO" ? "Revisar orçamento"
+                        : etapa.chave === "ENCERRADA" ? "Entregue"
+                        : etapa.chave === "CONCLUIDA" ? "Concluída"
+                        : etapa.titulo;
+                    let textoAcao = "Ver detalhes";
+                    let iconeAcao = "bi-eye";
+                    let classeAcao = "btn-primary";
+                    let executarAcao = () => abrirVisualizar(ordem);
+                    if (etapa.chave === "REVISAR_ORCAMENTO") {
+                        textoAcao = "Revisar orçamento";
+                        iconeAcao = "bi-pencil-square";
+                        classeAcao = "btn-warning";
+                        executarAcao = () => { setRetornarParaVisualizacao(false); abrirEditar(ordem, "orcamento"); };
+                    } else if (etapa.chave === "AGUARDANDO_APROVACAO") {
+                        textoAcao = temItensOrcamento ? "Enviar orçamento" : "Montar orçamento";
+                        iconeAcao = temItensOrcamento ? "bi-whatsapp" : "bi-plus-circle";
+                        classeAcao = temItensOrcamento ? "btn-success" : "btn-primary";
+                        executarAcao = temItensOrcamento
+                            ? () => solicitarAprovacaoWhatsApp(ordem)
+                            : () => { setRetornarParaVisualizacao(false); abrirEditar(ordem, "orcamento"); };
+                    } else if (emAndamentoAprovada) {
+                        textoAcao = "Continuar serviço";
+                        iconeAcao = "bi-tools";
+                        executarAcao = () => { setRetornarParaVisualizacao(false); abrirEditar(ordem, "andamento"); };
+                    } else if (ordem.status === "CONCLUIDA") {
+                        textoAcao = "Registrar entrega";
+                        iconeAcao = "bi-check-circle";
+                        executarAcao = () => { setRetornarParaVisualizacao(false); abrirEditar(ordem, "conclusao"); };
+                    }
+                    const menuAberto = menuOsAberto === ordem.id;
+                    return <article role="listitem" className="os-compact-item" key={ordem.id} aria-label={`OS #${ordem.id} de ${cliente?.nome || "cliente não identificado"}`}>
+                        <div className="os-compact-identificacao">
+                            <div className="os-compact-first-line"><strong className="os-list-id">OS #{ordem.id}</strong><span className="os-compact-date">{ordem.data_criacao ? formatarDataCurtaOficina(ordem.data_criacao) : "Sem data"}</span></div>
+                            <strong className="os-compact-cliente" title={cliente?.nome || ""}>{cliente?.nome || "Cliente não encontrado"}</strong>
+                            <div className="os-compact-veiculo"><i className="bi bi-car-front" aria-hidden="true" /> {veiculo?.placa || "Sem placa"} · {veiculo?.modelo || "Veículo"}</div>
+                            {ordem.solicitado && <div className="os-compact-solicitacao" title={ordem.solicitado}>{ordem.solicitado}</div>}
+                        </div>
+                        <div className="os-compact-situacao">
+                            <span className={`os-stage-badge ${etapa.classe}`}>{nomeSituacao}</span>
+                            {!['ENCERRADA', 'CONCLUIDA', 'CANCELADA'].includes(ordem.status) && <span className={classeOrcamento(ordem)}>{traduzirOrcamento(ordem)}</span>}
+                        </div>
+                        <div className="os-compact-valor"><span className="os-compact-label">Total</span><strong>{moeda(ordem.valor_total)}</strong></div>
+                        <div className="os-compact-controles">
+                            <button type="button" className={`btn ${classeAcao} os-compact-action`} disabled={gerandoLinkOrcamento && etapa.chave === "AGUARDANDO_APROVACAO" && temItensOrcamento} onClick={executarAcao}><i className={`bi ${iconeAcao}`} aria-hidden="true" />{textoAcao}</button>
+                            {editavel && <div className="os-compact-more">
+                                <button type="button" className="btn btn-outline-secondary os-compact-more-trigger" aria-expanded={menuAberto} aria-haspopup="true" aria-label={`Mais opções da OS #${ordem.id}`} title="Mais opções" onClick={() => setMenuOsAberto(menuAberto ? null : ordem.id)}><i className="bi bi-three-dots-vertical" aria-hidden="true" /></button>
+                                {menuAberto && <div className="os-compact-menu" role="group" aria-label={`Outras ações da OS #${ordem.id}`}>
+                                    <button type="button" onClick={() => { setMenuOsAberto(null); abrirVisualizar(ordem); }}><i className="bi bi-eye" aria-hidden="true" /> Ver detalhes</button>
+                                    {editavel && <button type="button" onClick={() => { setMenuOsAberto(null); setRetornarParaVisualizacao(false); abrirEditar(ordem, etapa.chave === "AGUARDANDO_APROVACAO" || etapa.chave === "REVISAR_ORCAMENTO" ? "orcamento" : "entrada"); }}><i className="bi bi-pencil-square" aria-hidden="true" /> Editar OS</button>}
+                                    {emAndamentoAprovada && <button type="button" onClick={() => { setMenuOsAberto(null); setRetornarParaVisualizacao(false); abrirEditar(ordem, "orcamento"); }}><i className="bi bi-plus-circle" aria-hidden="true" /> Orçamento adicional</button>}
+                                    {ordem.status === "CONCLUIDA" && <button type="button" onClick={() => { setMenuOsAberto(null); avisarConclusao(ordem); }}><i className="bi bi-whatsapp" aria-hidden="true" /> Avisar cliente</button>}
+                                    {podeExcluir && ["PENDENTE", "ABERTA"].includes(ordem.status) && <button type="button" className="os-compact-delete" onClick={() => { setMenuOsAberto(null); deletarOrdem(ordem.id); }}><i className="bi bi-trash" aria-hidden="true" /> Excluir OS</button>}
+                                </div>}
+                            </div>}
+                        </div>
+                    </article>;
                 })}
-            </tbody></table></div>
-        );
+            </div>
+            {restantes > 0 && <div className="os-compact-pagination"><span>Mostrando {exibidas.length} de {lista.length} ordens</span><button type="button" className="btn btn-outline-primary" onClick={() => setLimiteVisivel((limite) => limite + 12)}>Mostrar mais {Math.min(restantes, 12)} ordens <i className="bi bi-chevron-down ms-1" aria-hidden="true" /></button></div>}
+        </>;
     }
 
     return (
@@ -739,7 +807,7 @@ function OrdensServico() {
 
             <div className="metric-card os-list-panel">
                 <div className="os-list-toolbar">
-                    <div><h5 className="fw-bold mb-1">Ordens de serviço</h5><p className="text-muted mb-0">{ordensFiltradas.length} de {ordens.length} ordens · mais recentes primeiro em cada etapa.</p></div>
+                    <div><h5 className="fw-bold mb-1">Ordens de serviço</h5><p className="text-muted mb-0">{ordensFiltradas.length} de {ordens.length} ordens · ativas primeiro, mais recentes no topo.</p></div>
                     <button type="button" className="btn btn-outline-primary btn-sm" onClick={carregarDados} disabled={carregando}><i className="bi bi-arrow-clockwise me-1" />{carregando ? "Atualizando..." : "Atualizar"}</button>
                 </div>
                 <div className="os-list-search-row">
@@ -755,7 +823,7 @@ function OrdensServico() {
                     </details>
                     <button className="btn btn-outline-secondary btn-sm" type="button" onClick={() => { setFiltros({ cliente: "", veiculo: "", etapa: "", status_orcamento: "", solicitado: "" }); setFiltroRapido("TODAS"); setBuscaGeral(""); }}>Limpar filtros</button>
                 </div>
-                {carregando ? <p className="text-muted mt-4">Carregando ordens...</p> : renderTabela(ordensOrdenadas, "Nenhuma OS encontrada com estes filtros.")}
+                {carregando ? <p className="text-muted mt-4">Carregando ordens...</p> : renderLista(ordensOrdenadas, "Nenhuma OS encontrada com estes filtros.")}
             </div>
 
             {modalVisualizar && ordemVisualizando && <DetalhesOrdemServico
