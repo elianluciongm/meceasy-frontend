@@ -1,6 +1,6 @@
 // Busca somente informações que o cliente tem autorização para consultar.
 export const FINALIZADA = new Set(["CONCLUIDA", "ENCERRADA"]);
-export const PENDENTE_APROVACAO = new Set(["PENDENTE", "ABERTA"]);
+export const PENDENTE_APROVACAO = new Set(["PENDENTE", "ABERTA", "EM_ANDAMENTO"]);
 
 export function temOrcamento(ordem) {
     return (ordem.pecas_os?.length || 0) + (ordem.servicos_os?.length || 0) > 0;

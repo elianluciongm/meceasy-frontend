@@ -26,7 +26,7 @@ function Situacao({ ordem }) {
     const estilo = ordem.status === "CANCELADA" ? "red"
         : FINALIZADA.has(ordem.status) ? "green"
         : ordem.status === "EM_ANDAMENTO" ? "blue" : "yellow";
-    return <span className={`cliente-badge cliente-badge-${estilo}`}>{precisaAprovar(ordem) ? "Aguardando sua aprovação" : statusTexto[ordem.status] || ordem.status || "Em atendimento"}</span>;
+    return <span className={`cliente-badge cliente-badge-${estilo}`}>{precisaAprovar(ordem) ? "Aguardando sua aprovação" : ordem.status === "EM_ANDAMENTO" && ordem.status_orcamento === "REPROVADO" ? "Orçamento adicional recusado" : statusTexto[ordem.status] || ordem.status || "Em atendimento"}</span>;
 }
 
 function TabelaOrcamento({ ordem }) {

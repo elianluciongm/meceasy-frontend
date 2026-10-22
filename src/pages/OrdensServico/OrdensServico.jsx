@@ -7,11 +7,14 @@ import { useAuth } from "../../context/AuthContext";
 import { confirmarExclusao } from "../../services/confirmacao";
 import DetalhesOrdemServico from "./DetalhesOrdemServico";
 import EditorOrcamento from "./EditorOrcamento";
+import { formatarCampoDataHora, itensOrcamentoAlterados } from "./datasOs";
 
 const FORM_INICIAL = {
     cliente_id: "",
     veiculo_id: "",
     solicitado: "",
+    data_criacao: "",
+    data_conclusao: "",
     nova_observacao: "",
     conclusao: "",
     status: "PENDENTE",
@@ -131,7 +134,7 @@ function OrdensServico() {
     }, [location.state?.abrirOsId, location.pathname, carregando, ordens, navigate]);
 
     function limparFormulario() {
-        setForm(FORM_INICIAL);
+        setForm({ ...FORM_INICIAL, data_criacao: formatarCampoDataHora() });
         setItensPeca([]);
         setItensServico([]);
         setItemPecaForm(PECA_INICIAL);
@@ -161,6 +164,8 @@ function OrdensServico() {
             cliente_id: String(ordem.cliente_id || ""),
             veiculo_id: String(ordem.veiculo_id || ""),
             solicitado: ordem.solicitado || "",
+            data_criacao: formatarCampoDataHora(ordem.data_criacao || ordem.created_at),
+            data_conclusao: formatarCampoDataHora(ordem.data_conclusao),
             nova_observacao: "",
             conclusao: ordem.conclusao || "",
             status: ordem.status || "PENDENTE",
@@ -251,7 +256,13 @@ function OrdensServico() {
         return totalPecas + totalServicos;
     }, [itensPeca, itensServico]);
 
+    const orcamentoAlterado = useMemo(() => itensOrcamentoAlterados(ordemEditando, itensPeca, itensServico), [ordemEditando, itensPeca, itensServico]);
+    const podeEnviarOrcamento = ["PENDENTE", "ABERTA", "EM_ANDAMENTO"].includes(form.status) &&
+        (!ordemEditando || (ordemEditando.status_orcamento === "PENDENTE" || orcamentoAlterado));
+
     function traduzirOrcamento(ordem) {
+        if (ordem.status === "EM_ANDAMENTO" && ordem.status_orcamento === "PENDENTE") return "Complemento aguardando cliente";
+        if (ordem.status === "EM_ANDAMENTO" && ordem.status_orcamento === "REPROVADO") return "Complemento recusado — revisar";
         // O orçamento já foi aprovado, mas a ação útil agora é a etapa do ATENDIMENTO.
         if (ordem.status === "ENCERRADA") return "Atendimento encerrado";
         if (ordem.status === "CONCLUIDA") return "Serviço finalizado";
@@ -269,6 +280,8 @@ function OrdensServico() {
         if (ordem.status === "CANCELADA") return { chave: "CANCELADA", titulo: "Cancelada", classe: "os-stage-cancelada", grupo: "FINALIZADA" };
         if (ordem.status === "ENCERRADA") return { chave: "ENCERRADA", titulo: "Encerrada / entregue", classe: "os-stage-encerrada", grupo: "FINALIZADA" };
         if (ordem.status === "CONCLUIDA") return { chave: "CONCLUIDA", titulo: "Serviço concluído", classe: "os-stage-concluida", grupo: "CONCLUIDA" };
+        if (ordem.status === "EM_ANDAMENTO" && ordem.status_orcamento === "PENDENTE") return { chave: "AGUARDANDO_APROVACAO", titulo: "Em andamento · novo orçamento pendente", classe: "os-stage-pendente", grupo: "ATIVA" };
+        if (ordem.status === "EM_ANDAMENTO" && ordem.status_orcamento === "REPROVADO") return { chave: "REVISAR_ORCAMENTO", titulo: "Em andamento · complemento recusado", classe: "os-stage-cancelada", grupo: "ATIVA" };
         if (ordem.status === "EM_ANDAMENTO") return { chave: "EM_ANDAMENTO", titulo: "Em andamento", classe: "os-stage-andamento", grupo: "ATIVA" };
         if ((ordem.status_orcamento || "PENDENTE") === "REPROVADO") return { chave: "CANCELADA", titulo: "Orçamento reprovado", classe: "os-stage-cancelada", grupo: "FINALIZADA" };
         return { chave: "AGUARDANDO_APROVACAO", titulo: "Aguardando aprovação do orçamento", classe: "os-stage-pendente", grupo: "ATIVA" };
@@ -542,7 +555,10 @@ function OrdensServico() {
     }
 
     function definirStatus(novoStatus) {
-        setForm((atual) => ({ ...atual, status: novoStatus, motivo_cancelamento: novoStatus === "CANCELADA" ? atual.motivo_cancelamento : "" }));
+        setForm((atual) => ({ ...atual, status: novoStatus,
+            data_conclusao: novoStatus === "CONCLUIDA" && !atual.data_conclusao ? formatarCampoDataHora() : atual.data_conclusao,
+            motivo_cancelamento: novoStatus === "CANCELADA" ? atual.motivo_cancelamento : "",
+        }));
     }
 
     async function handleSubmit(e) {
@@ -551,10 +567,12 @@ function OrdensServico() {
         // A ação vem do botão pressionado; o envio nunca acontece ao salvar normalmente.
         const enviarOrcamento = e.nativeEvent?.submitter?.value === "enviar_orcamento";
         setErro(""); setSucesso("");
-        if (!form.cliente_id || !form.veiculo_id || !form.solicitado.trim()) return setErro("Preencha cliente, veículo e solicitação na etapa Entrada.");
+        if (!form.cliente_id || !form.veiculo_id || !form.solicitado.trim() || !form.data_criacao) return setErro("Preencha cliente, veículo, data e hora de início e solicitação na etapa Entrada.");
         if (form.status === "CANCELADA" && !form.motivo_cancelamento.trim()) return setErro("Informe o motivo do cancelamento.");
         if (enviarOrcamento && (itensPeca.length + itensServico.length) === 0) return setErro("Adicione pelo menos uma peça ou serviço antes de enviar o orçamento.");
-        if (enviarOrcamento && (!['PENDENTE', 'ABERTA'].includes(form.status) || (ordemEditando?.status_orcamento || 'PENDENTE') !== 'PENDENTE')) return setErro("Somente orçamentos aguardando aprovação podem ser enviados.");
+        if (enviarOrcamento && !podeEnviarOrcamento) return setErro("Altere os itens do orçamento antes de solicitar nova aprovação.");
+        if (form.status === "CONCLUIDA" && (ordemEditando?.status_orcamento !== "APROVADO" || orcamentoAlterado)) return setErro("Não é possível concluir: o orçamento atual precisa ser aprovado pelo cliente.");
+        if (form.data_conclusao && form.data_criacao && form.data_conclusao < form.data_criacao) return setErro("A data de conclusão não pode ser anterior ao início da OS.");
         if (enviarOrcamento && !normalizarTelefoneWhatsApp(clientes.find(c => Number(c.id) === Number(form.cliente_id))?.telefone)) return setErro("Para enviar, informe um WhatsApp com DDD no cadastro do cliente.");
 
         // O navegador exige uma ação direta do usuário para abrir o WhatsApp.
@@ -566,6 +584,8 @@ function OrdensServico() {
                 cliente_id: Number(form.cliente_id),
                 veiculo_id: Number(form.veiculo_id),
                 solicitado: form.solicitado.trim(),
+                data_criacao: form.data_criacao,
+                ...(["CONCLUIDA", "ENCERRADA"].includes(form.status) && form.data_conclusao ? { data_conclusao: form.data_conclusao } : {}),
                 nova_observacao: form.nova_observacao.trim() || undefined,
                 conclusao: form.conclusao.trim() || null,
                 status: ordemEditando ? form.status : "PENDENTE",
@@ -678,8 +698,9 @@ function OrdensServico() {
                         <td data-label="Situação"><span className={`os-stage-badge ${etapa.classe}`}>{etapa.titulo}</span></td>
                         <td data-label="Orçamento"><strong>{moeda(ordem.valor_total)}</strong><small className="os-list-budget"><span className={classeOrcamento(ordem)}>{traduzirOrcamento(ordem)}</span></small></td>
                         <td data-label="Ações"><div className="os-list-actions">
-                            {etapa.chave === "AGUARDANDO_APROVACAO" ? (temItensOrcamento ? <button type="button" className="btn btn-sm btn-success os-list-primary" disabled={gerandoLinkOrcamento} onClick={() => solicitarAprovacaoWhatsApp(ordem)}><i className="bi bi-whatsapp me-1" />Enviar orçamento</button> : <button type="button" className="btn btn-sm btn-primary os-list-primary" onClick={() => { setRetornarParaVisualizacao(false); abrirEditar(ordem, "orcamento"); }}><i className="bi bi-plus-circle me-1" />Montar orçamento</button>) : <button type="button" className="btn btn-sm btn-primary os-list-primary" onClick={() => abrirVisualizar(ordem)}><i className="bi bi-eye me-1" />Abrir OS</button>}
+                            {etapa.chave === "REVISAR_ORCAMENTO" ? <button type="button" className="btn btn-sm btn-warning os-list-primary" onClick={() => abrirEditar(ordem, "orcamento")}><i className="bi bi-pencil-square me-1" />Revisar orçamento</button> : etapa.chave === "AGUARDANDO_APROVACAO" ? (temItensOrcamento ? <button type="button" className="btn btn-sm btn-success os-list-primary" disabled={gerandoLinkOrcamento} onClick={() => solicitarAprovacaoWhatsApp(ordem)}><i className="bi bi-whatsapp me-1" />Enviar orçamento</button> : <button type="button" className="btn btn-sm btn-primary os-list-primary" onClick={() => { setRetornarParaVisualizacao(false); abrirEditar(ordem, "orcamento"); }}><i className="bi bi-plus-circle me-1" />Montar orçamento</button>) : <button type="button" className="btn btn-sm btn-primary os-list-primary" onClick={() => abrirVisualizar(ordem)}><i className="bi bi-eye me-1" />Abrir OS</button>}
                             {etapa.chave === "AGUARDANDO_APROVACAO" && <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => abrirVisualizar(ordem)}><i className="bi bi-eye me-1" />Ver OS</button>}
+                            {ordem.status === "EM_ANDAMENTO" && ordem.status_orcamento === "APROVADO" && <button type="button" className="btn btn-sm btn-outline-warning" onClick={() => { setRetornarParaVisualizacao(false); abrirEditar(ordem, "orcamento"); }}><i className="bi bi-plus-circle me-1" />Orçamento adicional</button>}
                             {editavel && <button type="button" className="btn btn-sm btn-outline-primary" onClick={() => { setRetornarParaVisualizacao(false); abrirEditar(ordem, etapa.chave === "AGUARDANDO_APROVACAO" ? "orcamento" : "entrada"); }}><i className="bi bi-pencil-square me-1" />Editar</button>}
                             {ordem.status === "CONCLUIDA" && <button type="button" className="btn btn-sm btn-outline-success" onClick={() => avisarConclusao(ordem)}><i className="bi bi-whatsapp me-1" />Avisar</button>}
                             {podeExcluir && ["PENDENTE", "ABERTA"].includes(ordem.status) && <button type="button" aria-label={`Excluir OS ${ordem.id}`} title="Excluir ordem" className="btn btn-sm btn-outline-danger" onClick={() => deletarOrdem(ordem.id)}><i className="bi bi-trash" /></button>}
@@ -784,7 +805,8 @@ function OrdensServico() {
                             {mostrarNovoVeiculo && form.cliente_id && <div className="col-12"><div className="quick-create-panel"><div className="quick-create-header"><strong>Cadastrar veículo para o cliente selecionado</strong><span>O vínculo é criado automaticamente.</span></div><div className="row g-2"><div className="col-md-3"><input className="form-control" placeholder="Placa" value={novoVeiculo.placa} onChange={(e) => setNovoVeiculo({ ...novoVeiculo, placa: e.target.value })} /></div><div className="col-md-4"><input className="form-control" placeholder="Modelo" value={novoVeiculo.modelo} onChange={(e) => setNovoVeiculo({ ...novoVeiculo, modelo: e.target.value })} /></div><div className="col-md-5"><input className="form-control" placeholder="Observações do veículo" value={novoVeiculo.observacoes} onChange={(e) => setNovoVeiculo({ ...novoVeiculo, observacoes: e.target.value })} /></div><div className="col-12 text-end"><button type="button" className="btn btn-primary btn-sm" onClick={cadastrarVeiculoRapido} disabled={salvandoRapido}>Salvar novo veículo</button></div></div></div></div>}
 
                             <div className="col-12"><div className="os-subsection-title"><div><h6>Chegada do veículo</h6><p>Registre o motivo que o cliente informou e, se desejar, as fotos da vistoria.</p></div></div></div>
-                            <div className="col-12"><label className="form-label">Solicitação do cliente *</label><textarea name="solicitado" className="form-control" rows="3" value={form.solicitado} onChange={handleChange} placeholder="O que o cliente relatou sobre o veículo?" /></div>
+                            <div className="col-md-6"><label className="form-label" htmlFor="os-data-inicio">Data e hora de início *</label><input id="os-data-inicio" name="data_criacao" type="datetime-local" className="form-control" value={form.data_criacao} onChange={handleChange} required /><div className="form-text">Pode informar uma data anterior se a OS for cadastrada depois do atendimento.</div></div>
+            <div className="col-12"><label className="form-label">Solicitação do cliente *</label><textarea name="solicitado" className="form-control" rows="3" value={form.solicitado} onChange={handleChange} placeholder="O que o cliente relatou sobre o veículo?" /></div>
 
                             <div className="col-12"><hr /><div className="os-subsection-title"><div><h6>Vistoria de chegada</h6><p>Etapa opcional: tire fotos assim que o veículo chegar, antes de iniciar o serviço. As imagens ajudam a documentar riscos e avarias que já existiam.</p></div></div></div>
                             <div className="col-12"><div className="alert alert-info mb-3"><i className="bi bi-shield-check me-2"></i><strong>Registro permanente:</strong> depois que uma foto da vistoria é salva, ela não pode ser excluída ou substituída. Novas fotos podem ser adicionadas para complementar o registro.</div></div>
@@ -792,7 +814,9 @@ function OrdensServico() {
                             {ordemEditando && <div className="col-12">{carregandoFotos ? <p>Carregando fotos...</p> : fotosVistoria.length === 0 ? <p className="text-muted small">Nenhuma foto cadastrada.</p> : <div className="os-vistoria-preview-grid">{fotosVistoria.map((foto) => <div className="os-vistoria-preview-card" key={foto.id}><a href={montarUrlFoto(foto.caminho_arquivo)} target="_blank" rel="noreferrer"><img src={montarUrlFoto(foto.caminho_arquivo)} alt="Vistoria" /></a></div>)}</div>}</div>}
 
                             </>}
-                            {abaEdicao === "orcamento" && <EditorOrcamento
+                            {abaEdicao === "orcamento" && ordemEditando && ["APROVADO", "REPROVADO"].includes(ordemEditando.status_orcamento) && ["EM_ANDAMENTO", "PENDENTE", "ABERTA"].includes(ordemEditando.status) && <div className="col-12"><div className="alert alert-warning mb-0"><strong><i className="bi bi-exclamation-triangle me-2" />Orçamento anterior {ordemEditando.status_orcamento === "APROVADO" ? "aprovado" : "recusado"}.</strong> Você pode acrescentar peças ou serviços nesta OS. Ao salvar qualquer mudança de item, quantidade ou preço, será criada uma nova versão do <strong>orçamento total</strong>, que precisará ser aprovada novamente. A autorização anterior permanece registrada no histórico.</div></div>}
+                            {abaEdicao === "orcamento" && ordemEditando?.status === "CONCLUIDA" && <div className="col-12"><div className="alert alert-secondary">O orçamento desta OS já foi concluído e permanece disponível apenas para consulta. Para corrigir datas ou a conclusão, utilize a etapa Conclusão.</div></div>}
+                            {abaEdicao === "orcamento" && ordemEditando?.status !== "CONCLUIDA" && <EditorOrcamento
                                 pecas={pecas} servicos={servicos} itensPeca={itensPeca} itensServico={itensServico}
                                 itemPecaForm={itemPecaForm} itemServicoForm={itemServicoForm}
                                 setItemPecaForm={setItemPecaForm} setItemServicoForm={setItemServicoForm}
@@ -818,7 +842,7 @@ function OrdensServico() {
                                     <div className="os-flow-current"><span>Valor atual</span><strong>{moeda(valorTotalForm)}</strong></div>
                                     {ordemEditando && <div className="os-flow-actions">
                                         
-                                        {ordemEditando.status === "EM_ANDAMENTO" && form.status !== "CANCELADA" && <button type="button" className={`btn btn-sm ${form.status === "CONCLUIDA" ? "btn-success" : "btn-outline-success"}`} onClick={() => definirStatus("CONCLUIDA")}><i className="bi bi-check-circle"></i>Marcar como concluída</button>}
+                                        {ordemEditando.status === "EM_ANDAMENTO" && form.status !== "CANCELADA" && ordemEditando.status_orcamento === "APROVADO" && !orcamentoAlterado && <button type="button" className={`btn btn-sm ${form.status === "CONCLUIDA" ? "btn-success" : "btn-outline-success"}`} onClick={() => definirStatus("CONCLUIDA")}><i className="bi bi-check-circle"></i>Marcar como concluída</button>}
                                         {ordemEditando.status === "CONCLUIDA" && <button type="button" className={`btn btn-sm ${form.status === "ENCERRADA" ? "btn-success" : "btn-outline-success"}`} onClick={() => definirStatus("ENCERRADA")}><i className="bi bi-archive"></i>Encerrar / entregar veículo</button>}
                                         {!["CONCLUIDA", "ENCERRADA", "CANCELADA"].includes(ordemEditando.status) && <details className="os-flow-more"><summary>Outras ações</summary><button type="button" className={`btn btn-sm mt-2 ${form.status === "CANCELADA" ? "btn-danger" : "btn-outline-danger"}`} onClick={() => definirStatus("CANCELADA")}><i className="bi bi-x-circle me-1" />Cancelar ordem</button></details>}
                                         {form.status !== ordemEditando.status && <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setForm((atual) => ({ ...atual, status: ordemEditando.status, motivo_cancelamento: ordemEditando.motivo_cancelamento || "" }))}>Desfazer mudança</button>}
@@ -828,6 +852,8 @@ function OrdensServico() {
                                     {ordemEditando && ["PENDENTE", "ABERTA"].includes(ordemEditando.status) && ordemEditando.status_orcamento === "PENDENTE" && <div className="os-flow-help"><i className="bi bi-hourglass-split"></i>Aprovação pendente: na etapa Orçamento clique em "Salvar e enviar pelo WhatsApp" ou use a aprovação manual na visualização.</div>}
                                 </div>
                             </div>
+                            {form.status === "CONCLUIDA" && <div className="col-md-6"><label htmlFor="os-data-conclusao" className="form-label">Data e hora real da conclusão *</label><input id="os-data-conclusao" name="data_conclusao" type="datetime-local" className="form-control" value={form.data_conclusao} onChange={handleChange} required /><div className="form-text">Informe quando o serviço realmente terminou, mesmo que tenha sido outro dia.</div></div>}
+                            {ordemEditando?.status === "CONCLUIDA" && form.status === "ENCERRADA" && <div className="col-12"><p className="form-text">Conclusão registrada em {new Date(ordemEditando.data_conclusao).toLocaleString("pt-BR")}.</p></div>}
                             {form.status === "CANCELADA" && <div className="col-12"><label className="form-label">Motivo do cancelamento *</label><textarea name="motivo_cancelamento" className="form-control" rows="2" value={form.motivo_cancelamento} onChange={handleChange} placeholder="Informe por que esta OS está sendo cancelada" /></div>}
                             <div className="col-12"><label className="form-label">Conclusão do serviço (rascunho permitido)</label><textarea name="conclusao" className="form-control" rows="4" value={form.conclusao} onChange={handleChange} placeholder="Descreva o que foi realizado, o resultado e as orientações ao cliente." /><div className="form-text">Você pode escrever e salvar agora. O cliente só terá acesso ao texto após a OS ser marcada como concluída.</div></div>
 
@@ -838,7 +864,7 @@ function OrdensServico() {
                             <button type="button" className="btn btn-outline-secondary" onClick={fecharModal}>Cancelar</button>
                             {abaEdicao !== "conclusao" && <button type="button" className="btn btn-outline-primary" onClick={() => setAbaEdicao(({ entrada: "orcamento", orcamento: "andamento", andamento: "conclusao" })[abaEdicao])}>Próxima etapa <i className="bi bi-arrow-right" /></button>}
                             <button type="submit" className="btn btn-outline-primary" disabled={salvando}>{salvando ? "Salvando..." : ordemEditando ? "Somente salvar" : "Criar sem enviar"}</button>
-                            {abaEdicao === "orcamento" && ["PENDENTE", "ABERTA"].includes(form.status) && (ordemEditando?.status_orcamento || "PENDENTE") === "PENDENTE" && <button type="submit" name="acao" value="enviar_orcamento" className="btn btn-success os-edit-send" disabled={salvando || gerandoLinkOrcamento}><i className="bi bi-whatsapp me-2" />{salvando ? "Salvando..." : "Salvar e enviar pelo WhatsApp"}</button>}
+                            {abaEdicao === "orcamento" && podeEnviarOrcamento && <button type="submit" name="acao" value="enviar_orcamento" className="btn btn-success os-edit-send" disabled={salvando || gerandoLinkOrcamento}><i className="bi bi-whatsapp me-2" />{salvando ? "Salvando..." : "Salvar e enviar pelo WhatsApp"}</button>}
                         </div>
                     </form>
                 </div></div>

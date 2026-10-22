@@ -41,3 +41,9 @@ test("destaca apenas orçamentos pendentes com itens e OS aberta", () => {
     assert.equal(precisaAprovar({ ...base, status_orcamento: "APROVADO" }), false);
     assert.equal(precisaAprovar({ ...base, pecas_os: [] }), false);
 });
+
+test('orçamento complementar pendente aparece também durante o serviço', () => {
+    const ordem = { status: 'EM_ANDAMENTO', status_orcamento: 'PENDENTE', pecas_os: [{id:5}], servicos_os: [] };
+    assert.equal(precisaAprovar(ordem), true);
+    assert.equal(precisaAprovar({ ...ordem, status_orcamento: 'REPROVADO' }), false);
+});

@@ -94,6 +94,12 @@ function Pecas() {
     }
 
     async function excluirPeca(id) {
+        const peca = pecas.find(item => Number(item.id) === Number(id));
+        if (peca && Number(peca.quantidade) > 0) {
+            setSucesso("");
+            setErro(`Não é possível excluir ${peca.nome}: existem ${peca.quantidade} unidade(s) no estoque. Registre a saída antes de excluir.`);
+            return;
+        }
         const confirmar = await confirmarExclusao({
             titulo: "Excluir peça?",
             mensagem: "Confirme a exclusão desta peça do catálogo de estoque.",
@@ -205,7 +211,7 @@ function Pecas() {
                                         <td className="text-end">
                                             {podeMovimentar && <button className="btn btn-sm btn-success me-2" onClick={() => abrirMovimentacao(peca)}><i className="bi bi-arrow-left-right me-1"></i>Movimentar</button>}
                                             <button className="btn btn-sm btn-outline-secondary me-2" onClick={() => abrirHistorico(peca)}><i className="bi bi-clock-history me-1"></i>Histórico</button>
-                                            {podeGerenciar && <><button className="btn btn-sm btn-outline-primary me-2" onClick={() => abrirEditar(peca)}><i className="bi bi-pencil-square me-1"></i>Editar</button><button className="btn btn-sm btn-outline-danger" onClick={() => excluirPeca(peca.id)}><i className="bi bi-trash me-1"></i>Excluir</button></>}
+                                            {podeGerenciar && <><button className="btn btn-sm btn-outline-primary me-2" onClick={() => abrirEditar(peca)}><i className="bi bi-pencil-square me-1"></i>Editar</button><button className="btn btn-sm btn-outline-danger" title={Number(peca.quantidade) > 0 ? "Para excluir, dê saída em todo o estoque." : "Excluir peça"} onClick={() => excluirPeca(peca.id)}><i className="bi bi-trash me-1"></i>Excluir</button></>}
                                         </td>
                                     </tr>
                                 ))}
