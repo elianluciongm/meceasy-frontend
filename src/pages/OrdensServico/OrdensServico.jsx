@@ -7,6 +7,7 @@ import { useAuth } from "../../context/AuthContext";
 import { confirmarExclusao, avisarErroOperacao } from "../../services/confirmacao";
 import DetalhesOrdemServico from "./DetalhesOrdemServico";
 import EditorOrcamento from "./EditorOrcamento";
+import PreviewFotosPendentes from "./PreviewFotosPendentes";
 import { formatarCampoDataHora, itensOrcamentoAlterados } from "./datasOs";
 import { formatarDataHoraOficina, formatarDataCurtaOficina } from "../../services/horarioOficina";
 
@@ -533,6 +534,10 @@ function OrdensServico() {
         setFotoInputKey(Date.now());
     }
 
+    function removerFotoPendente(index) {
+        setFotosPendentes((atual) => atual.filter((_, posicao) => posicao !== index));
+    }
+
     async function enviarFotosDaOrdem(ordemId) {
         for (const item of fotosPendentes) {
             const data = new FormData();
@@ -811,7 +816,7 @@ function OrdensServico() {
 
                             <div className="col-12"><hr /><div className="os-subsection-title"><div><h6>Vistoria de chegada</h6><p>Etapa opcional: tire fotos assim que o veículo chegar, antes de iniciar o serviço. As imagens ajudam a documentar riscos e avarias que já existiam.</p></div></div></div>
                             <div className="col-12"><div className="alert alert-info mb-3"><i className="bi bi-shield-check me-2"></i><strong>Registro permanente:</strong> depois que uma foto da vistoria é salva, ela não pode ser excluída ou substituída. Novas fotos podem ser adicionadas para complementar o registro.</div></div>
-                            {(!ordemEditando || (["PENDENTE", "ABERTA"].includes(ordemEditando.status) && ordemEditando.status_orcamento === "PENDENTE")) ? <div className="col-12"><label className="form-label">Adicionar imagens</label><input key={fotoInputKey} type="file" accept="image/jpeg,image/png,image/webp" multiple className="form-control" onChange={handleSelecionarFotos} />{fotosPendentes.length > 0 && <div className="small text-muted mt-2">{fotosPendentes.length} nova(s) foto(s) pronta(s) ({(fotosPendentes.reduce((total, item) => total + item.file.size, 0) / 1024 / 1024).toFixed(1)} MB). O original será preservado e a visualização será otimizada na VPS.</div>}</div> : <div className="col-12"><div className="alert alert-secondary">A vistoria de chegada é somente para consulta após a aprovação do orçamento ou o início do serviço.</div></div>}
+                            {(!ordemEditando || (["PENDENTE", "ABERTA"].includes(ordemEditando.status) && ordemEditando.status_orcamento === "PENDENTE")) ? <div className="col-12"><label className="form-label">Adicionar imagens</label><input key={fotoInputKey} type="file" accept="image/jpeg,image/png,image/webp" multiple className="form-control" onChange={handleSelecionarFotos} />{fotosPendentes.length > 0 && <div className="small text-muted mt-2">{fotosPendentes.length} nova(s) foto(s) pronta(s) ({(fotosPendentes.reduce((total, item) => total + item.file.size, 0) / 1024 / 1024).toFixed(1)} MB). O original será preservado e a visualização será otimizada na VPS.</div>}<PreviewFotosPendentes fotos={fotosPendentes} onRemover={removerFotoPendente} /></div> : <div className="col-12"><div className="alert alert-secondary">A vistoria de chegada é somente para consulta após a aprovação do orçamento ou o início do serviço.</div></div>}
                             {ordemEditando && <div className="col-12">{carregandoFotos ? <p>Carregando fotos...</p> : fotosVistoria.length === 0 ? <p className="text-muted small">Nenhuma foto cadastrada.</p> : <div className="os-vistoria-preview-grid">{fotosVistoria.map((foto) => <div className="os-vistoria-preview-card" key={foto.id}><a href={montarUrlFoto(foto.caminho_arquivo)} target="_blank" rel="noreferrer"><img src={montarUrlFoto(foto.caminho_arquivo)} alt="Vistoria" /></a></div>)}</div>}</div>}
 
                             </>}

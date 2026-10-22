@@ -6110,3 +6110,53 @@ textarea.form-control {
 @media (max-width: 575px) {
     .cliente-portal-simples .cliente-notificacao-simples { padding: 15px; gap: 10px; margin-bottom: 20px; }
 }
+
+/* Miniaturas das fotos selecionadas, antes de salvar uma OS. */
+.os-fotos-pendentes { margin-top: 12px; }
+.os-foto-pendente-ampliar {
+    border: 0;
+    background: transparent;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    cursor: zoom-in;
+}
+.os-foto-pendente-ampliar img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.os-foto-pendente-card .os-vistoria-remove { z-index: 2; }
+.os-foto-pendente-card .os-vistoria-preview-info { pointer-events: none; }
+.os-foto-ampliada-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 12000;
+    padding: 24px;
+    background: rgba(0, 0, 0, 0.85);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.os-foto-ampliada {
+    max-width: min(100%, 1100px);
+    max-height: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    align-items: flex-end;
+}
+.os-foto-ampliada img {
+    max-width: 100%;
+    max-height: calc(100dvh - 110px);
+    object-fit: contain;
+    border-radius: 6px;
+}
+.os-foto-ampliada-fechar {
+    border: 1px solid rgba(255,255,255,.45);
+    background: #fff;
+    color: #1d2939;
+    border-radius: 8px;
+    padding: 7px 12px;
+    font-weight: 600;
+}
+@media (max-width: 576px) {
+    .os-foto-ampliada-backdrop { padding: 12px; }
+    .os-foto-pendente-card { height: 125px; }
+}

@@ -105,14 +105,15 @@ function Pecas() {
             return;
         }
         const confirmar = await confirmarExclusao({
-            titulo: "Excluir peça?",
-            mensagem: "Confirme a exclusão desta peça do catálogo de estoque.",
+            titulo: "Remover peça do cadastro?",
+            mensagem: "A peça deixará de aparecer no estoque, mas suas entradas e saídas continuarão no Histórico do sistema.",
+            confirmarTexto: "Remover da lista",
         });
         if (!confirmar) return;
         try {
             setErro("");
             await api.delete(`/pecas/${id}`);
-            setSucesso("Peça excluída com sucesso.");
+            setSucesso("Peça removida da lista. O histórico foi preservado.");
             await carregarPecas();
         } catch (error) {
             await avisarErroOperacao({ titulo: "Não foi possível excluir peça", mensagem: error.response?.data?.mensagem || "Erro ao excluir peça." });
