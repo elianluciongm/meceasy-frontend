@@ -1,3 +1,4 @@
+import { chaveDataOficina } from "../../services/horarioOficina";
 import { useEffect, useMemo, useState } from "react";
 import api from "../../services/api";
 import { useAtualizacaoTempoReal } from "../../services/adminRealtime";
@@ -50,26 +51,6 @@ function garantirArray(valor) {
 }
 
 /*
- * Gera uma chave YYYY-MM-DD usando horário LOCAL.
- * Evita problemas causados pelo toISOString() / UTC.
- */
-function formatarDataLocal(data) {
-    if (!(data instanceof Date)) {
-        return null;
-    }
-
-    if (Number.isNaN(data.getTime())) {
-        return null;
-    }
-
-    const ano = data.getFullYear();
-    const mes = String(data.getMonth() + 1).padStart(2, "0");
-    const dia = String(data.getDate()).padStart(2, "0");
-
-    return `${ano}-${mes}-${dia}`;
-}
-
-/*
  * Converte diferentes formatos vindos da API
  * para YYYY-MM-DD sem quebrar o Dashboard.
  */
@@ -96,7 +77,7 @@ function obterChaveData(valor) {
                 return null;
             }
 
-            return formatarDataLocal(data);
+            return chaveDataOficina(data);
         }
 
         /*
@@ -119,7 +100,7 @@ function obterChaveData(valor) {
         return null;
     }
 
-    return formatarDataLocal(data);
+    return chaveDataOficina(data);
 }
 
 function pegarDataItem(item) {
@@ -155,28 +136,16 @@ function normalizarStatus(status) {
 }
 
 function gerarUltimosDias(quantidadeDias) {
+    // Usar a data civil da oficina, mesmo se o dispositivo estiver em outro fuso.
+    const hoje = chaveDataOficina(new Date());
+    const [ano, mes, dia] = hoje.split("-").map(Number);
     const dias = [];
-
     for (let i = quantidadeDias - 1; i >= 0; i--) {
-        const data = new Date();
-
-        /*
-         * Meio-dia evita comportamentos estranhos
-         * durante mudanças de horário/timezone.
-         */
-        data.setHours(12, 0, 0, 0);
-        data.setDate(data.getDate() - i);
-
-        dias.push({
-            chave: formatarDataLocal(data),
-
-            label: data.toLocaleDateString("pt-BR", {
-                day: "2-digit",
-                month: "2-digit",
-            }),
-        });
+        const data = new Date(Date.UTC(ano, mes - 1, dia - i, 12));
+        const chave = data.toISOString().slice(0, 10);
+        const [a, m, d] = chave.split("-");
+        dias.push({ chave, label: `${d}/${m}` });
     }
-
     return dias;
 }
 

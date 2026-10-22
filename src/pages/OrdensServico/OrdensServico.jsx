@@ -4,10 +4,11 @@ import api from "../../services/api";
 import { normalizarTelefoneWhatsApp, montarLinkWhatsApp } from "../../services/whatsapp";
 import { useAtualizacaoTempoReal } from "../../services/adminRealtime";
 import { useAuth } from "../../context/AuthContext";
-import { confirmarExclusao } from "../../services/confirmacao";
+import { confirmarExclusao, avisarErroOperacao } from "../../services/confirmacao";
 import DetalhesOrdemServico from "./DetalhesOrdemServico";
 import EditorOrcamento from "./EditorOrcamento";
 import { formatarCampoDataHora, itensOrcamentoAlterados } from "./datasOs";
+import { formatarDataHoraOficina, formatarDataCurtaOficina } from "../../services/horarioOficina";
 
 const FORM_INICIAL = {
     cliente_id: "",
@@ -647,7 +648,7 @@ function OrdensServico() {
         });
         if (!confirmar) return;
         try { await api.delete(`/ordens-servico/${id}`); setSucesso("OS excluída e estoque restaurado."); await carregarDados(); }
-        catch (error) { setErro(error.response?.data?.mensagem || "Erro ao excluir OS."); }
+        catch (error) { await avisarErroOperacao({ titulo: "Não foi possível excluir os", mensagem: error.response?.data?.mensagem || "Erro ao excluir OS." }); }
     }
 
     const resumoLista = useMemo(() => ({
@@ -692,7 +693,7 @@ function OrdensServico() {
                     const editavel = !["ENCERRADA", "CANCELADA"].includes(ordem.status);
                     const temItensOrcamento = (ordem.pecas_os?.length || 0) + (ordem.servicos_os?.length || 0) > 0;
                     return <tr key={ordem.id}>
-                        <td data-label="Ordem"><strong className="os-list-id">OS #{ordem.id}</strong><small className="os-list-date">{ordem.data_criacao ? new Date(ordem.data_criacao).toLocaleDateString("pt-BR") : ""}</small></td>
+                        <td data-label="Ordem"><strong className="os-list-id">OS #{ordem.id}</strong><small className="os-list-date">{ordem.data_criacao ? formatarDataCurtaOficina(ordem.data_criacao) : ""}</small></td>
                         <td data-label="Cliente e veículo"><strong>{cliente?.nome || "-"}</strong><div className="os-list-car"><i className="bi bi-car-front" /> {veiculo?.placa || "-"} · {veiculo?.modelo || "Veículo"}</div></td>
                         <td data-label="Solicitação" className="os-request-cell" title={ordem.solicitado || ""}>{ordem.solicitado || "-"}</td>
                         <td data-label="Situação"><span className={`os-stage-badge ${etapa.classe}`}>{etapa.titulo}</span></td>
@@ -738,7 +739,7 @@ function OrdensServico() {
                 </div>
                 <div className="os-list-search-row">
                     <label className="os-list-search"><i className="bi bi-search" /><input type="search" className="form-control" value={buscaGeral} onChange={(e) => setBuscaGeral(e.target.value)} placeholder="Buscar OS, cliente, placa ou solicitação" aria-label="Buscar ordens de serviço" /></label>
-                    <details className="os-list-advanced" open><summary><i className="bi bi-sliders me-1" />Filtros detalhados</summary>
+                    <details className="os-list-advanced"><summary><i className="bi bi-sliders me-1" />Filtros detalhados</summary>
                         <div className="row g-3 mt-1">
                             <div className="col-md-3"><label className="form-label">Cliente</label><input className="form-control" value={filtros.cliente} onChange={(e) => setFiltros({ ...filtros, cliente: e.target.value })} /></div>
                             <div className="col-md-3"><label className="form-label">Veículo</label><input className="form-control" value={filtros.veiculo} onChange={(e) => setFiltros({ ...filtros, veiculo: e.target.value })} /></div>
@@ -853,7 +854,7 @@ function OrdensServico() {
                                 </div>
                             </div>
                             {form.status === "CONCLUIDA" && <div className="col-md-6"><label htmlFor="os-data-conclusao" className="form-label">Data e hora real da conclusão *</label><input id="os-data-conclusao" name="data_conclusao" type="datetime-local" className="form-control" value={form.data_conclusao} onChange={handleChange} required /><div className="form-text">Informe quando o serviço realmente terminou, mesmo que tenha sido outro dia.</div></div>}
-                            {ordemEditando?.status === "CONCLUIDA" && form.status === "ENCERRADA" && <div className="col-12"><p className="form-text">Conclusão registrada em {new Date(ordemEditando.data_conclusao).toLocaleString("pt-BR")}.</p></div>}
+                            {ordemEditando?.status === "CONCLUIDA" && form.status === "ENCERRADA" && <div className="col-12"><p className="form-text">Conclusão registrada em {formatarDataHoraOficina(ordemEditando.data_conclusao)}.</p></div>}
                             {form.status === "CANCELADA" && <div className="col-12"><label className="form-label">Motivo do cancelamento *</label><textarea name="motivo_cancelamento" className="form-control" rows="2" value={form.motivo_cancelamento} onChange={handleChange} placeholder="Informe por que esta OS está sendo cancelada" /></div>}
                             <div className="col-12"><label className="form-label">Conclusão do serviço (rascunho permitido)</label><textarea name="conclusao" className="form-control" rows="4" value={form.conclusao} onChange={handleChange} placeholder="Descreva o que foi realizado, o resultado e as orientações ao cliente." /><div className="form-text">Você pode escrever e salvar agora. O cliente só terá acesso ao texto após a OS ser marcada como concluída.</div></div>
 

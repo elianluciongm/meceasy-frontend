@@ -6096,3 +6096,17 @@ textarea.form-control {
     .cliente-resumo-item { align-items: flex-start; }
     .cliente-resumo-item > strong { font-size: 14px; }
 }
+
+/* Aviso de notificações logo após o Bem-vindo: compacto e acessível no celular. */
+.cliente-portal-simples .cliente-notificacao-simples {
+    margin: 14px 0 26px;
+    background: #f7faff;
+    border-color: #c6d9ef;
+}
+.cliente-portal-simples .cliente-notificacao-simples h2 { color: #184675; }
+.me-operation-warning { max-width: min(92vw, 420px); }
+.me-operation-warning .swal2-icon { transform: scale(.76); margin-top: 12px; margin-bottom: 0; }
+.me-operation-warning .me-confirm-text { line-height: 1.5; }
+@media (max-width: 575px) {
+    .cliente-portal-simples .cliente-notificacao-simples { padding: 15px; gap: 10px; margin-bottom: 20px; }
+}

@@ -28,3 +28,26 @@ export async function confirmarExclusao({
 
     return resultado.isConfirmed;
 }
+
+// Avisos de operação (ex.: peça com estoque, vínculo que impede exclusão).
+// Mantém o motivo visível perto da ação, sem inserir erro no topo da página.
+export async function avisarErroOperacao({
+    titulo = "Não foi possível concluir",
+    mensagem = "Verifique os dados e tente novamente.",
+} = {}) {
+    await Swal.fire({
+        title: titulo,
+        text: String(mensagem),
+        icon: "info",
+        confirmButtonText: "Entendi",
+        buttonsStyling: false,
+        customClass: {
+            container: "me-confirm-container",
+            popup: "me-confirm-popup me-operation-warning",
+            title: "me-confirm-title",
+            htmlContainer: "me-confirm-text",
+            actions: "me-confirm-actions",
+            confirmButton: "btn btn-primary",
+        },
+    });
+}

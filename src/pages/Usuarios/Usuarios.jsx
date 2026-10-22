@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import api from "../../services/api";
 import { useAtualizacaoTempoReal } from "../../services/adminRealtime";
-import { confirmarExclusao } from "../../services/confirmacao";
+import { confirmarExclusao, avisarErroOperacao } from "../../services/confirmacao";
 
 function Usuarios() {
     const [usuarios, setUsuarios] = useState([]);
@@ -173,7 +173,7 @@ function Usuarios() {
             setSucesso("Usuário excluído com sucesso.");
             carregarUsuarios();
         } catch (error) {
-            setErro(error.response?.data?.mensagem || "Erro ao excluir usuário.");
+            await avisarErroOperacao({ titulo: "Não foi possível excluir usuário", mensagem: error.response?.data?.mensagem || "Erro ao excluir usuário." });
         }
     }
 

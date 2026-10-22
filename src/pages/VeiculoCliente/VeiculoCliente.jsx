@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import api from "../../services/api";
-import { confirmarExclusao } from "../../services/confirmacao";
+import { confirmarExclusao, avisarErroOperacao } from "../../services/confirmacao";
 
 function VeiculoCliente() {
     const [vinculos, setVinculos] = useState([]);
@@ -134,7 +134,7 @@ function VeiculoCliente() {
             setSucesso("Vínculo excluído com sucesso.");
             carregarDados();
         } catch (error) {
-            setErro(error.response?.data?.mensagem || "Erro ao excluir vínculo.");
+            await avisarErroOperacao({ titulo: "Não foi possível excluir vínculo", mensagem: error.response?.data?.mensagem || "Erro ao excluir vínculo." });
         }
     }
 

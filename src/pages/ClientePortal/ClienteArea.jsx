@@ -166,12 +166,6 @@ function ClienteArea() {
         } finally { setAtivandoNotificacoes(false); }
     }
 
-    function urlFoto(caminho) {
-        if (!caminho) return "";
-        if (/^https:\/\//i.test(caminho)) return caminho;
-        return `${clienteApi.defaults.baseURL}${caminho.startsWith("/") ? "" : "/"}${caminho}`;
-    }
-
     return (
         <div className="cliente-area-page cliente-portal-simples">
             <header className="cliente-area-header">
@@ -188,6 +182,8 @@ function ClienteArea() {
 
                     {erro && <div className="alert alert-danger cliente-aviso" role="alert">{erro} <button type="button" className="btn btn-sm btn-outline-danger ms-2" onClick={() => carregarAreaCliente({ mostrarCarregamento: true })}>Tentar novamente</button></div>}
                     {sucesso && <div className="alert alert-success cliente-aviso" role="status">{sucesso}</div>}
+
+                    {suporteNotificacoes() && permissaoNotificacao !== "granted" && <section className="cliente-notificacao-simples"><div><h2><i className="bi bi-bell" aria-hidden="true" /> Receber avisos</h2><p>Ative notificações para ser avisado quando seu serviço mudar de situação.</p></div><button type="button" onClick={solicitarNotificacoes} disabled={ativandoNotificacoes || permissaoNotificacao === "denied"}>{ativandoNotificacoes ? "Ativando..." : permissaoNotificacao === "denied" ? "Notificações bloqueadas" : "Ativar avisos"}</button></section>}
 
                     {pendentes.length > 0 && (
                         <section className="cliente-section cliente-pendentes" aria-labelledby="titulo-pendentes">
@@ -225,7 +221,6 @@ function ClienteArea() {
                         {ordens.length === 0 ? <div className="cliente-empty-card">Ainda não há ordens de serviço para consultar.</div> : historico.length === 0 ? <div className="cliente-empty-card">Nenhuma ordem encontrada. Experimente outra palavra.</div> : (
                             <div className="cliente-historico-lista">{historico.map((ordem) => {
                                 const expandida = abertaId === ordem.id;
-                                const fotos = ordem.fotos_vistoria || [];
                                 return <article className="cliente-historico-card" id={`cliente-os-${ordem.id}`} key={ordem.id}>
                                     <button type="button" className="cliente-historico-resumo" aria-expanded={expandida} aria-controls={`cliente-os-detalhes-${ordem.id}`} onClick={() => setAbertaId(expandida ? null : ordem.id)}>
                                         <div className="cliente-historico-data"><i className="bi bi-calendar3" aria-hidden="true" /><span>{formatarDataCliente(dataOrdem(ordem))}</span><small>OS #{ordem.id}</small></div>
@@ -239,14 +234,12 @@ function ClienteArea() {
                                         {FINALIZADA.has(ordem.status) && <div className="cliente-texto-atendimento"><h3>Conclusão do serviço</h3><p>{ordem.conclusao || "A oficina não informou uma conclusão por escrito."}</p></div>}
                                         <div className="cliente-detalhes-meta"><div><span>Valor informado</span><strong>{moeda(ordem.valor_total)}</strong></div>{ordem.data_conclusao && <div><span>Data da conclusão</span><strong>{formatarDataCliente(ordem.data_conclusao)}</strong></div>}</div>
                                         {temOrcamento(ordem) && <details className="cliente-subdetalhe"><summary><i className="bi bi-receipt" aria-hidden="true" /> Ver peças e mão de obra <i className="bi bi-chevron-down" aria-hidden="true" /></summary><TabelaOrcamento ordem={ordem} />{ordem.aprovacao_manual && <p className="cliente-nota">A aprovação foi registrada pela oficina por outro meio.</p>}{precisaAprovar(ordem) && <button type="button" className="cliente-acao-neutra" onClick={() => document.getElementById("titulo-pendentes")?.scrollIntoView({ behavior: "smooth" })}>Responder orçamento acima</button>}</details>}
-                                        {fotos.length > 0 && <details className="cliente-subdetalhe"><summary><i className="bi bi-images" aria-hidden="true" /> Fotos da entrada ({fotos.length}) <i className="bi bi-chevron-down" aria-hidden="true" /></summary><div className="cliente-vistoria-grid">{fotos.map((foto) => <a key={foto.id} href={urlFoto(foto.caminho_arquivo)} target="_blank" rel="noreferrer" className="cliente-vistoria-card" title="Abrir foto da entrada"><img src={urlFoto(foto.caminho_arquivo)} alt={`Vistoria do veículo, foto ${foto.id}`} loading="lazy" /><span>Ver foto</span></a>)}</div></details>}
                                     </div>}
                                 </article>;
                             })}</div>
                         )}
                     </section>
 
-                    {suporteNotificacoes() && permissaoNotificacao !== "granted" && <section className="cliente-notificacao-simples"><div><h2><i className="bi bi-bell" aria-hidden="true" /> Receber avisos</h2><p>Ative notificações para ser avisado quando seu serviço mudar de situação.</p></div><button type="button" onClick={solicitarNotificacoes} disabled={ativandoNotificacoes || permissaoNotificacao === "denied"}>{ativandoNotificacoes ? "Ativando..." : permissaoNotificacao === "denied" ? "Notificações bloqueadas" : "Ativar avisos"}</button></section>}
                 </>}
             </main>
         </div>

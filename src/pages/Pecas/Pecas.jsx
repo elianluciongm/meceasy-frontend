@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import api from "../../services/api";
+import { formatarHorarioLog } from "../../services/horarioLog";
 import { useAtualizacaoTempoReal } from "../../services/adminRealtime";
 import { useAuth } from "../../context/AuthContext";
-import { confirmarExclusao } from "../../services/confirmacao";
+import { confirmarExclusao, avisarErroOperacao } from "../../services/confirmacao";
 
 function Pecas() {
     const { usuario } = useAuth();
@@ -97,7 +98,10 @@ function Pecas() {
         const peca = pecas.find(item => Number(item.id) === Number(id));
         if (peca && Number(peca.quantidade) > 0) {
             setSucesso("");
-            setErro(`Não é possível excluir ${peca.nome}: existem ${peca.quantidade} unidade(s) no estoque. Registre a saída antes de excluir.`);
+            await avisarErroOperacao({
+                titulo: "Peça com estoque",
+                mensagem: `A peça “${peca.nome}” ainda tem ${peca.quantidade} unidade(s) no estoque. Registre a saída de todas as unidades antes de excluir.`,
+            });
             return;
         }
         const confirmar = await confirmarExclusao({
@@ -111,7 +115,7 @@ function Pecas() {
             setSucesso("Peça excluída com sucesso.");
             await carregarPecas();
         } catch (error) {
-            setErro(error.response?.data?.mensagem || "Erro ao excluir peça.");
+            await avisarErroOperacao({ titulo: "Não foi possível excluir peça", mensagem: error.response?.data?.mensagem || "Erro ao excluir peça." });
         }
     }
 
@@ -230,7 +234,7 @@ function Pecas() {
             )}
 
             {modalHistorico && (
-                <div className="modal-overlay"><div className="modal-box modal-box-lg"><div className="modal-header-custom"><div><h5>Movimentações — {pecaHistorico?.nome}</h5><p>Entradas e saídas registradas no estoque.</p></div><button className="modal-close" onClick={() => setModalHistorico(false)}><i className="bi bi-x-lg"></i></button></div><div className="modal-form-area">{carregandoHistorico ? <p>Carregando...</p> : historico.length === 0 ? <p className="text-muted">Nenhuma movimentação registrada.</p> : <div className="table-responsive"><table className="table table-sm align-middle"><thead><tr><th>Data</th><th>Tipo</th><th>Qtd.</th><th>OS</th><th>Usuário</th></tr></thead><tbody>{historico.map((m) => <tr key={m.id}><td>{new Date(m.data).toLocaleString("pt-BR")}</td><td><span className={`badge ${m.tipo === "ENTRADA" ? "bg-success" : "bg-danger"}`}>{m.tipo}</span></td><td>{m.quantidade}</td><td>{m.ordem_servico_id ? `#${m.ordem_servico_id}` : "-"}</td><td>{m.usuario?.nome || "-"}</td></tr>)}</tbody></table></div>}</div><div className="modal-actions"><button className="btn btn-outline-secondary" onClick={() => setModalHistorico(false)}>Fechar</button></div></div></div>
+                <div className="modal-overlay"><div className="modal-box modal-box-lg"><div className="modal-header-custom"><div><h5>Movimentações — {pecaHistorico?.nome}</h5><p>Entradas e saídas registradas no estoque.</p></div><button className="modal-close" onClick={() => setModalHistorico(false)}><i className="bi bi-x-lg"></i></button></div><div className="modal-form-area">{carregandoHistorico ? <p>Carregando...</p> : historico.length === 0 ? <p className="text-muted">Nenhuma movimentação registrada.</p> : <div className="table-responsive"><table className="table table-sm align-middle"><thead><tr><th>Data</th><th>Tipo</th><th>Qtd.</th><th>OS</th><th>Usuário</th></tr></thead><tbody>{historico.map((m) => <tr key={m.id}><td>{formatarHorarioLog(m.data_local || m.data)}</td><td><span className={`badge ${m.tipo === "ENTRADA" ? "bg-success" : "bg-danger"}`}>{m.tipo}</span></td><td>{m.quantidade}</td><td>{m.ordem_servico_id ? `#${m.ordem_servico_id}` : "-"}</td><td>{m.usuario?.nome || "-"}</td></tr>)}</tbody></table></div>}</div><div className="modal-actions"><button className="btn btn-outline-secondary" onClick={() => setModalHistorico(false)}>Fechar</button></div></div></div>
             )}
         </div>
     );

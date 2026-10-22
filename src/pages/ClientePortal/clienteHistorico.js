@@ -1,3 +1,5 @@
+import { formatarDataCurtaOficina } from "../../services/horarioOficina.js";
+
 // Busca somente informações que o cliente tem autorização para consultar.
 export const FINALIZADA = new Set(["CONCLUIDA", "ENCERRADA"]);
 export const PENDENTE_APROVACAO = new Set(["PENDENTE", "ABERTA", "EM_ANDAMENTO"]);
@@ -16,8 +18,7 @@ export function dataOrdem(ordem) {
 
 export function formatarDataCliente(valor) {
     if (!valor) return "Data não informada";
-    const data = new Date(valor);
-    return Number.isNaN(data.getTime()) ? "Data não informada" : data.toLocaleDateString("pt-BR");
+    return formatarDataCurtaOficina(valor) || "Data não informada";
 }
 
 export function normalizarBusca(valor) {

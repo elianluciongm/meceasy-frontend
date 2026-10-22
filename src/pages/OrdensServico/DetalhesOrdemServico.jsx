@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { formatarHorarioLog } from "../../services/horarioLog";
+import { formatarDataHoraOficina } from "../../services/horarioOficina";
 
 const ABAS = [
     { id: "resumo", titulo: "Entrada e vistoria", icone: "bi-car-front" },
@@ -17,8 +18,7 @@ const FORMAS = [
 
 function formatarData(data) {
     if (!data) return "Não registrada";
-    const valor = new Date(data);
-    return Number.isNaN(valor.getTime()) ? "Não registrada" : valor.toLocaleString("pt-BR");
+    return formatarDataHoraOficina(data) || "Não registrada";
 }
 
 function descricaoPeca(item) {

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import api from "../../services/api";
 import { useAtualizacaoTempoReal } from "../../services/adminRealtime";
 import { useAuth } from "../../context/AuthContext";
-import { confirmarExclusao } from "../../services/confirmacao";
+import { confirmarExclusao, avisarErroOperacao } from "../../services/confirmacao";
 
 function Servicos() {
     const { usuario } = useAuth();
@@ -93,7 +93,7 @@ function Servicos() {
             setSucesso("Serviço excluído com sucesso.");
             await carregar();
         } catch (error) {
-            setErro(error.response?.data?.mensagem || "Erro ao excluir serviço.");
+            await avisarErroOperacao({ titulo: "Não foi possível excluir serviço", mensagem: error.response?.data?.mensagem || "Erro ao excluir serviço." });
         }
     }
 

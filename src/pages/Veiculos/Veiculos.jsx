@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import api from "../../services/api";
 import { useAtualizacaoTempoReal } from "../../services/adminRealtime";
 import { useAuth } from "../../context/AuthContext";
-import { confirmarExclusao } from "../../services/confirmacao";
+import { confirmarExclusao, avisarErroOperacao } from "../../services/confirmacao";
 
 function Veiculos() {
   const { usuario } = useAuth();
@@ -265,7 +265,7 @@ function Veiculos() {
       setSucesso("Veículo excluído com sucesso.");
       carregarDados();
     } catch (error) {
-      setErro(error.response?.data?.mensagem || "Erro ao excluir veículo.");
+      await avisarErroOperacao({ titulo: "Não foi possível excluir veículo", mensagem: error.response?.data?.mensagem || "Erro ao excluir veículo." });
     }
   }
 
