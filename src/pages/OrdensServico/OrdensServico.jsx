@@ -719,6 +719,14 @@ function OrdensServico() {
         const exibidas = lista.slice(0, limiteVisivel);
         const restantes = lista.length - exibidas.length;
         return <>
+            <div className="os-compact-header" aria-hidden="true">
+                <span>OS</span>
+                <span>Cliente e veículo</span>
+                <span>Solicitação</span>
+                <span>Situação</span>
+                <span>Valor</span>
+                <span className="os-compact-header-acoes">Ações</span>
+            </div>
             <div className="os-compact-list" role="list" aria-label="Lista de ordens de serviço">
                 {exibidas.map((ordem) => {
                     const cliente = buscarCliente(ordem);
@@ -751,7 +759,7 @@ function OrdensServico() {
                             : () => { setRetornarParaVisualizacao(false); abrirEditar(ordem, "orcamento"); };
                     } else if (emAndamentoAprovada) {
                         textoAcao = "Continuar serviço";
-                        iconeAcao = "bi-play";
+                        iconeAcao = "bi-play-fill";
                         executarAcao = () => { setRetornarParaVisualizacao(false); abrirEditar(ordem, "andamento"); };
                     } else if (ordem.status === "CONCLUIDA") {
                         textoAcao = "Registrar entrega";
@@ -776,7 +784,7 @@ function OrdensServico() {
 
                         <div className="os-compact-solicitacaocol">
                             <div className="os-compact-info-line os-compact-solicitacao" title={ordem.solicitado || "Sem solicitação informada"}>
-                                <i className="bi bi-file-earmark-text" aria-hidden="true" />
+                                <i className="bi bi-card-text" aria-hidden="true" />
                                 <span>{ordem.solicitado || "Sem solicitação informada"}</span>
                             </div>
                         </div>
