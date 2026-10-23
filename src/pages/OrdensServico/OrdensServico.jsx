@@ -10,6 +10,7 @@ import EditorOrcamento from "./EditorOrcamento";
 import PreviewFotosPendentes from "./PreviewFotosPendentes";
 import { formatarCampoDataHora, itensOrcamentoAlterados } from "./datasOs";
 import { formatarDataHoraOficina, formatarDataCurtaOficina } from "../../services/horarioOficina";
+import { mascaraCpfCnpj, mascaraTelefone, mascaraPlaca, COMBUSTIVEIS, somenteDigitos } from "../../services/mascarasCadastro";
 
 const FORM_INICIAL = {
     cliente_id: "",
@@ -68,9 +69,9 @@ function OrdensServico() {
     const [itemServicoForm, setItemServicoForm] = useState(SERVICO_INICIAL);
 
     const [mostrarNovoCliente, setMostrarNovoCliente] = useState(false);
-    const [novoCliente, setNovoCliente] = useState({ nome: "", cpf_cnpj: "", email: "", telefone: "" });
+    const [novoCliente, setNovoCliente] = useState({ nome: "", cpf_cnpj: "", email: "", telefone: "", endereco: "", sem_email: false });
     const [mostrarNovoVeiculo, setMostrarNovoVeiculo] = useState(false);
-    const [novoVeiculo, setNovoVeiculo] = useState({ placa: "", modelo: "", observacoes: "" });
+    const [novoVeiculo, setNovoVeiculo] = useState({ placa: "", marca: "", modelo: "", combustivel: "", observacoes: "" });
 
     const [fotosPendentes, setFotosPendentes] = useState([]);
     const [fotoInputKey, setFotoInputKey] = useState(Date.now());
@@ -167,8 +168,8 @@ function OrdensServico() {
         setOrdemEditando(null);
         setMostrarNovoCliente(false);
         setMostrarNovoVeiculo(false);
-        setNovoCliente({ nome: "", cpf_cnpj: "", email: "", telefone: "" });
-        setNovoVeiculo({ placa: "", modelo: "", observacoes: "" });
+        setNovoCliente({ nome: "", cpf_cnpj: "", email: "", telefone: "", endereco: "", sem_email: false });
+        setNovoVeiculo({ placa: "", marca: "", modelo: "", combustivel: "", observacoes: "" });
     }
 
     function abrirNova() {
@@ -360,14 +361,14 @@ function OrdensServico() {
     async function cadastrarClienteRapido() {
         try {
             setSalvandoRapido(true); setErro("");
-            if (!novoCliente.nome.trim() || !novoCliente.cpf_cnpj.trim() || !novoCliente.email.trim() || !novoCliente.telefone.trim()) return setErro("Preencha todos os dados do novo cliente.");
+            if (!novoCliente.nome.trim() || ![11,14].includes(somenteDigitos(novoCliente.cpf_cnpj).length) || ![10,11].includes(somenteDigitos(novoCliente.telefone).length)) return setErro("Informe nome, CPF/CNPJ e telefone com DDD válidos.");
             const response = await api.post("/clientes", novoCliente);
             const cliente = response.data?.cliente;
             if (!cliente?.id) throw new Error("Cliente criado, mas a API não retornou o cadastro.");
             setClientes((atual) => [...atual, cliente]);
             setForm((atual) => ({ ...atual, cliente_id: String(cliente.id), veiculo_id: "" }));
             setMostrarNovoCliente(false);
-            setNovoCliente({ nome: "", cpf_cnpj: "", email: "", telefone: "" });
+            setNovoCliente({ nome: "", cpf_cnpj: "", email: "", telefone: "", endereco: "", sem_email: false });
             setSucesso("Cliente cadastrado dentro da OS. Agora cadastre ou selecione o veículo.");
         } catch (error) { setErro(error.response?.data?.mensagem || error.message || "Erro ao cadastrar cliente."); }
         finally { setSalvandoRapido(false); }
@@ -378,7 +379,7 @@ function OrdensServico() {
             setSalvandoRapido(true); setErro("");
             if (!form.cliente_id) return setErro("Selecione ou cadastre o cliente antes do veículo.");
             if (!novoVeiculo.placa.trim() || !novoVeiculo.modelo.trim()) return setErro("Placa e modelo são obrigatórios.");
-            const response = await api.post("/veiculos", { placa: novoVeiculo.placa.trim().toUpperCase(), modelo: novoVeiculo.modelo.trim(), observacoes: novoVeiculo.observacoes.trim() || null });
+            const response = await api.post("/veiculos", { ...novoVeiculo, placa: mascaraPlaca(novoVeiculo.placa) });
             const veiculo = response.data?.veiculo;
             if (!veiculo?.id) throw new Error("Veículo criado, mas a API não retornou o cadastro.");
             const vinculoResponse = await api.post("/veiculo-cliente", { cliente_id: Number(form.cliente_id), veiculo_id: Number(veiculo.id), data_inicio: new Date().toISOString().split("T")[0], data_fim: null });
@@ -386,7 +387,7 @@ function OrdensServico() {
             setVinculos((atual) => [...atual, { ...(vinculoResponse.data?.vinculo || {}), cliente_id: Number(form.cliente_id), veiculo_id: Number(veiculo.id), veiculo }]);
             setForm((atual) => ({ ...atual, veiculo_id: String(veiculo.id) }));
             setMostrarNovoVeiculo(false);
-            setNovoVeiculo({ placa: "", modelo: "", observacoes: "" });
+            setNovoVeiculo({ placa: "", marca: "", modelo: "", combustivel: "", observacoes: "" });
             setSucesso("Veículo cadastrado e selecionado na OS.");
         } catch (error) { setErro(error.response?.data?.mensagem || error.message || "Erro ao cadastrar veículo."); }
         finally { setSalvandoRapido(false); }
@@ -928,8 +929,8 @@ function OrdensServico() {
                                 <div className="input-action-row"><select name="veiculo_id" className="form-select" value={form.veiculo_id} onChange={handleChange} disabled={!form.cliente_id}><option value="">{form.cliente_id ? "Selecione um veículo" : "Selecione o cliente primeiro"}</option>{veiculosDoClienteSelecionado().map((v) => <option key={v.id} value={v.id}>{v.placa} - {v.modelo}</option>)}</select><button type="button" className="btn btn-outline-primary" disabled={!form.cliente_id} onClick={() => setMostrarNovoVeiculo(!mostrarNovoVeiculo)}><i className="bi bi-car-front"></i>Novo</button></div>
                             </div>
 
-                            {mostrarNovoCliente && <div className="col-12"><div className="quick-create-panel"><div className="quick-create-header"><strong>Cadastrar cliente sem sair da OS</strong><span>Ao salvar, o cliente já fica selecionado.</span></div><div className="row g-2"><div className="col-md-3"><input className="form-control" placeholder="Nome" value={novoCliente.nome} onChange={(e) => setNovoCliente({ ...novoCliente, nome: e.target.value })} /></div><div className="col-md-3"><input className="form-control" placeholder="CPF/CNPJ" value={novoCliente.cpf_cnpj} onChange={(e) => setNovoCliente({ ...novoCliente, cpf_cnpj: e.target.value })} /></div><div className="col-md-3"><input className="form-control" placeholder="Telefone" value={novoCliente.telefone} onChange={(e) => setNovoCliente({ ...novoCliente, telefone: e.target.value })} /></div><div className="col-md-3"><input type="email" className="form-control" placeholder="E-mail" value={novoCliente.email} onChange={(e) => setNovoCliente({ ...novoCliente, email: e.target.value })} /></div><div className="col-12 text-end"><button type="button" className="btn btn-primary btn-sm" onClick={cadastrarClienteRapido} disabled={salvandoRapido}>Salvar novo cliente</button></div></div></div></div>}
-                            {mostrarNovoVeiculo && form.cliente_id && <div className="col-12"><div className="quick-create-panel"><div className="quick-create-header"><strong>Cadastrar veículo para o cliente selecionado</strong><span>O vínculo é criado automaticamente.</span></div><div className="row g-2"><div className="col-md-3"><input className="form-control" placeholder="Placa" value={novoVeiculo.placa} onChange={(e) => setNovoVeiculo({ ...novoVeiculo, placa: e.target.value })} /></div><div className="col-md-4"><input className="form-control" placeholder="Modelo" value={novoVeiculo.modelo} onChange={(e) => setNovoVeiculo({ ...novoVeiculo, modelo: e.target.value })} /></div><div className="col-md-5"><input className="form-control" placeholder="Observações do veículo" value={novoVeiculo.observacoes} onChange={(e) => setNovoVeiculo({ ...novoVeiculo, observacoes: e.target.value })} /></div><div className="col-12 text-end"><button type="button" className="btn btn-primary btn-sm" onClick={cadastrarVeiculoRapido} disabled={salvandoRapido}>Salvar novo veículo</button></div></div></div></div>}
+                            {mostrarNovoCliente && <div className="col-12"><div className="quick-create-panel"><div className="quick-create-header"><strong>Cadastrar cliente sem sair da OS</strong><span>Ao salvar, o cliente já fica selecionado.</span></div><div className="row g-2"><div className="col-md-3"><input className="form-control" placeholder="Nome" value={novoCliente.nome} onChange={(e) => setNovoCliente({ ...novoCliente, nome: e.target.value })} /></div><div className="col-md-3"><input className="form-control" placeholder="CPF/CNPJ" value={novoCliente.cpf_cnpj} onChange={(e) => setNovoCliente({ ...novoCliente, cpf_cnpj: mascaraCpfCnpj(e.target.value) })} /></div><div className="col-md-3"><input className="form-control" placeholder="Telefone" value={novoCliente.telefone} onChange={(e) => setNovoCliente({ ...novoCliente, telefone: mascaraTelefone(e.target.value) })} /></div><div className="col-md-3"><input type="email" className="form-control" placeholder="E-mail (opcional)" disabled={novoCliente.sem_email} value={novoCliente.email} onChange={(e) => setNovoCliente({ ...novoCliente, email: e.target.value })} /></div><div className="col-md-8"><input type="text" className="form-control" placeholder="Endereço (opcional)" maxLength={255} value={novoCliente.endereco} onChange={(e) => setNovoCliente({ ...novoCliente, endereco: e.target.value })}/></div><div className="col-md-4 d-flex align-items-center"><label className="d-flex gap-2 align-items-center"><input type="checkbox" checked={novoCliente.sem_email} onChange={e => setNovoCliente({ ...novoCliente, sem_email: e.target.checked, email: e.target.checked ? '' : novoCliente.email })}/>Cliente sem e-mail</label></div><div className="col-12 text-end"><button type="button" className="btn btn-primary btn-sm" onClick={cadastrarClienteRapido} disabled={salvandoRapido}>Salvar novo cliente</button></div></div></div></div>}
+                            {mostrarNovoVeiculo && form.cliente_id && <div className="col-12"><div className="quick-create-panel"><div className="quick-create-header"><strong>Cadastrar veículo para o cliente selecionado</strong><span>O vínculo é criado automaticamente.</span></div><div className="row g-2"><div className="col-md-3"><input className="form-control" placeholder="Placa" value={novoVeiculo.placa} onChange={(e) => setNovoVeiculo({ ...novoVeiculo, placa: mascaraPlaca(e.target.value) })} /></div><div className="col-md-3"><input className="form-control" placeholder="Marca" value={novoVeiculo.marca} onChange={(e) => setNovoVeiculo({ ...novoVeiculo, marca: e.target.value })} /></div><div className="col-md-3"><input className="form-control" placeholder="Modelo" value={novoVeiculo.modelo} onChange={(e) => setNovoVeiculo({ ...novoVeiculo, modelo: e.target.value })} /></div><div className="col-md-3"><select className="form-select" aria-label="Combustível" value={novoVeiculo.combustivel} onChange={(e) => setNovoVeiculo({ ...novoVeiculo, combustivel: e.target.value })}><option value="">Combustível</option>{COMBUSTIVEIS.map(([id, nome]) => <option key={id} value={id}>{nome}</option>)}</select></div><div className="col-12"><input className="form-control" placeholder="Observações do veículo" value={novoVeiculo.observacoes} onChange={(e) => setNovoVeiculo({ ...novoVeiculo, observacoes: e.target.value })} /></div><div className="col-12 text-end"><button type="button" className="btn btn-primary btn-sm" onClick={cadastrarVeiculoRapido} disabled={salvandoRapido}>Salvar novo veículo</button></div></div></div></div>}
 
                             <div className="col-12"><div className="os-subsection-title"><div><h6>Chegada do veículo</h6><p>Registre o motivo que o cliente informou e, se desejar, as fotos da vistoria.</p></div></div></div>
                             <div className="col-md-6"><label className="form-label" htmlFor="os-data-inicio">Data e hora de início *</label><input id="os-data-inicio" name="data_criacao" type="datetime-local" className="form-control" value={form.data_criacao} onChange={handleChange} required /><div className="form-text">Pode informar uma data anterior se a OS for cadastrada depois do atendimento.</div></div>

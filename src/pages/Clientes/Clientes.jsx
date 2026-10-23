@@ -4,6 +4,8 @@ import api from "../../services/api";
 import { useAtualizacaoTempoReal } from "../../services/adminRealtime";
 import { useAuth } from "../../context/AuthContext";
 import { confirmarExclusao, avisarErroOperacao } from "../../services/confirmacao";
+import CamposVeiculo, { VEICULO_VAZIO } from "../../components/CamposVeiculo";
+import { mascaraCpfCnpj, mascaraTelefone, somenteDigitos, combustivelLabel } from "../../services/mascarasCadastro";
 
 function Clientes() {
     const { usuario } = useAuth();
@@ -32,12 +34,10 @@ function Clientes() {
         email: "",
     });
 
-    const [form, setForm] = useState({
-        nome: "",
-        cpf_cnpj: "",
-        email: "",
-        telefone: "",
-    });
+    const [form, setForm] = useState({ nome: "", cpf_cnpj: "", email: "", telefone: "", endereco: "", sem_email: false });
+    const [novosVeiculos, setNovosVeiculos] = useState([]);
+    const [veiculosExistentes, setVeiculosExistentes] = useState([]);
+    const [buscandoVeiculos, setBuscandoVeiculos] = useState(false);
 
     async function carregarClientes() {
         try {
@@ -60,13 +60,9 @@ function Clientes() {
     }, []);
 
     function limparFormulario() {
-        setForm({
-            nome: "",
-            cpf_cnpj: "",
-            email: "",
-            telefone: "",
-        });
-
+        setForm({ nome: "", cpf_cnpj: "", email: "", telefone: "", endereco: "", sem_email: false });
+        setNovosVeiculos([]);
+        setVeiculosExistentes([]);
         setClienteEditando(null);
     }
 
@@ -86,7 +82,7 @@ function Clientes() {
         setModalAberto(true);
     }
 
-    function abrirModalEditarCliente(cliente) {
+    async function abrirModalEditarCliente(cliente) {
         setClienteEditando(cliente);
         setErro("");
         setSucesso("");
@@ -95,10 +91,22 @@ function Clientes() {
             nome: cliente.nome || "",
             cpf_cnpj: cliente.cpf_cnpj || "",
             email: cliente.email || "",
-            telefone: cliente.telefone || "",
+            telefone: mascaraTelefone(cliente.telefone || ""),
+            endereco: cliente.endereco || "",
+            sem_email: Boolean(cliente.sem_email || !cliente.email),
         });
-
+        setNovosVeiculos([]);
+        setVeiculosExistentes([]);
         setModalAberto(true);
+        setBuscandoVeiculos(true);
+        try {
+            const response = await api.get('/veiculo-cliente');
+            setVeiculosExistentes((response.data || [])
+                .filter(v => Number(v.cliente_id) === Number(cliente.id) && !v.data_fim && v.veiculo)
+                .map(v => ({ ...v.veiculo, alterado: false })));
+        } catch (err) {
+            setErro(err.response?.data?.mensagem || 'Não foi possível carregar os veículos vinculados.');
+        } finally { setBuscandoVeiculos(false); }
     }
 
     async function abrirVisualizarCliente(cliente) {
@@ -158,10 +166,9 @@ function Clientes() {
     function handleChange(e) {
         const { name, value } = e.target;
 
-        setForm({
-            ...form,
-            [name]: value,
-        });
+        setForm(atual => ({ ...atual,
+            [name]: name === 'cpf_cnpj' ? mascaraCpfCnpj(value) : name === 'telefone' ? mascaraTelefone(value) : value,
+        }));
     }
 
     function handleFiltroChange(e) {
@@ -181,16 +188,25 @@ function Clientes() {
             setErro("");
             setSucesso("");
 
-            if (!form.nome || !form.cpf_cnpj || !form.email || !form.telefone) {
-                setErro("Preencha todos os campos obrigatórios.");
+            if (!form.nome.trim() || ![11,14].includes(somenteDigitos(form.cpf_cnpj).length) || ![10,11].includes(somenteDigitos(form.telefone).length)) {
+                setErro('Preencha nome, CPF/CNPJ e telefone com DDD válidos.');
                 return;
             }
-
+            if (!form.sem_email && form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+                setErro('Informe um e-mail válido ou marque Cliente sem e-mail.'); return;
+            }
+            const payload = {
+                ...form,
+                email: form.sem_email ? null : form.email.trim() || null,
+                sem_email: form.sem_email || !form.email.trim(),
+                veiculos_novos: novosVeiculos,
+                veiculos_editar: veiculosExistentes.filter(v => v.alterado).map(({ alterado, ...v }) => v),
+            };
             if (clienteEditando) {
-                await api.put(`/clientes/${clienteEditando.id}`, form);
+                await api.put(`/clientes/${clienteEditando.id}`, payload);
                 setSucesso("Cliente atualizado com sucesso.");
             } else {
-                await api.post("/clientes", form);
+                await api.post("/clientes", payload);
                 setSucesso("Cliente cadastrado com sucesso.");
             }
 
@@ -231,14 +247,14 @@ function Clientes() {
 
     const clientesFiltrados = clientes.filter((cliente) => {
         const nome = cliente.nome?.toLowerCase() || "";
-        const telefone = cliente.telefone?.toLowerCase() || "";
-        const cpfCnpj = cliente.cpf_cnpj?.toLowerCase() || "";
+        const telefone = somenteDigitos(cliente.telefone);
+        const cpfCnpj = somenteDigitos(cliente.cpf_cnpj);
         const email = cliente.email?.toLowerCase() || "";
 
         return (
             nome.includes(filtros.nome.toLowerCase()) &&
-            telefone.includes(filtros.telefone.toLowerCase()) &&
-            cpfCnpj.includes(filtros.cpf_cnpj.toLowerCase()) &&
+            telefone.includes(somenteDigitos(filtros.telefone)) &&
+            cpfCnpj.includes(somenteDigitos(filtros.cpf_cnpj)) &&
             email.includes(filtros.email.toLowerCase())
         );
     });
@@ -378,7 +394,7 @@ function Clientes() {
                                         <td>{cliente.id}</td>
                                         <td>{cliente.nome}</td>
                                         <td>{cliente.cpf_cnpj}</td>
-                                        <td>{cliente.email}</td>
+                                        <td>{cliente.email || <span className="text-muted">Sem e-mail</span>}</td>
                                         <td>{cliente.telefone}</td>
                                         <td className="text-end">
                                             <button
@@ -433,7 +449,8 @@ function Clientes() {
                                 <div className="col-md-6"><strong>Nome</strong><div>{clienteVisualizando.nome}</div></div>
                                 <div className="col-md-6"><strong>CPF/CNPJ</strong><div>{clienteVisualizando.cpf_cnpj}</div></div>
                                 <div className="col-md-6"><strong>Telefone</strong><div>{clienteVisualizando.telefone}</div></div>
-                                <div className="col-md-6"><strong>E-mail</strong><div>{clienteVisualizando.email}</div></div>
+                                <div className="col-md-6"><strong>E-mail</strong><div>{clienteVisualizando.email || 'Sem e-mail'}</div></div>
+                                <div className="col-12"><strong>Endereço</strong><div>{clienteVisualizando.endereco || 'Não informado'}</div></div>
                             </div>
 
                             {erroDetalhes && <div className="alert alert-warning">{erroDetalhes}</div>}
@@ -448,12 +465,14 @@ function Clientes() {
                                     ) : (
                                         <div className="table-responsive mb-4">
                                             <table className="table table-sm align-middle">
-                                                <thead><tr><th>Placa</th><th>Modelo</th><th>Observações</th></tr></thead>
+                                                <thead><tr><th>Placa</th><th>Marca</th><th>Modelo</th><th>Combustível</th><th>Observações</th></tr></thead>
                                                 <tbody>
                                                     {veiculosCliente.map((veiculo) => (
                                                         <tr key={veiculo.id}>
                                                             <td>{veiculo.placa}</td>
+                                                            <td>{veiculo.marca || '—'}</td>
                                                             <td>{veiculo.modelo}</td>
+                                                            <td>{combustivelLabel(veiculo.combustivel)}</td>
                                                             <td>{veiculo.observacoes || "-"}</td>
                                                         </tr>
                                                     ))}
@@ -506,7 +525,7 @@ function Clientes() {
 
             {modalAberto && (
                 <div className="modal-overlay">
-                    <div className="modal-box">
+                    <div className="modal-box modal-box-xl">
                         <div className="modal-header-custom">
                             <div>
                                 <h5>{clienteEditando ? "Editar cliente" : "Novo cliente"}</h5>
@@ -550,7 +569,10 @@ function Clientes() {
                                         className="form-control"
                                         value={form.cpf_cnpj}
                                         onChange={handleChange}
-                                        placeholder="CPF ou CNPJ"
+                                        placeholder="000.000.000-00"
+                                        inputMode="numeric"
+                                        maxLength={18}
+                                        required
                                     />
                                 </div>
 
@@ -563,11 +585,25 @@ function Clientes() {
                                         value={form.telefone}
                                         onChange={handleChange}
                                         placeholder="(49) 99999-9999"
+                                        inputMode="tel"
+                                        maxLength={15}
+                                        required
                                     />
                                 </div>
 
-                                <div className="col-md-12">
-                                    <label className="form-label">E-mail</label>
+                                <div className="col-12">
+                                    <label className="form-label">Endereço</label>
+                                    <input type="text" name="endereco" className="form-control" maxLength={255} value={form.endereco} onChange={handleChange} placeholder="Rua, número, bairro, cidade e CEP (opcional)" />
+                                </div>
+                                <div className="col-12">
+                                    <label className="d-flex align-items-center gap-2">
+                                        <input type="checkbox" checked={form.sem_email} onChange={e => setForm(atual => ({ ...atual, sem_email: e.target.checked, email: e.target.checked ? '' : atual.email }))}/>
+                                        Cliente sem e-mail
+                                    </label>
+                                    {form.sem_email && <small className="text-muted d-block mt-1">O cliente poderá receber orçamento por WhatsApp, mas não poderá entrar no portal por código de e-mail até cadastrar um endereço eletrônico.</small>}
+                                </div>
+                                {!form.sem_email && <div className="col-md-12">
+                                    <label className="form-label">E-mail (opcional)</label>
                                     <input
                                         type="email"
                                         name="email"
@@ -576,6 +612,22 @@ function Clientes() {
                                         onChange={handleChange}
                                         placeholder="email@exemplo.com"
                                     />
+                                </div>}
+                                <div className="col-12 mt-4">
+                                    <div className="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-2">
+                                        <div><strong>Veículos do cliente</strong><div className="text-muted small">Cadastre um veículo agora ou edite os que já estão vinculados.</div></div>
+                                        <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => setNovosVeiculos(lista => [...lista, { ...VEICULO_VAZIO }])}><i className="bi bi-plus-lg me-1"/>Adicionar veículo</button>
+                                    </div>
+                                    {buscandoVeiculos && <p className="text-muted">Carregando veículos...</p>}
+                                    {veiculosExistentes.map((v, i) => <div className="cliente-veiculo-grupo" key={v.id}>
+                                        <strong>Veículo cadastrado #{v.id}</strong>
+                                        <CamposVeiculo prefixo={`cliente-existente-${v.id}`} valor={v} onChange={novo => setVeiculosExistentes(lista => lista.map((item, j) => i === j ? { ...novo, alterado: true } : item))}/>
+                                    </div>)}
+                                    {novosVeiculos.map((v, i) => <div className="cliente-veiculo-grupo" key={`novo-${i}`}>
+                                        <div className="d-flex align-items-center justify-content-between mb-2"><strong>Novo veículo {i+1}</strong><button type="button" className="btn btn-outline-danger btn-sm" onClick={() => setNovosVeiculos(lista => lista.filter((_, j) => i !== j))}>Remover</button></div>
+                                        <CamposVeiculo prefixo={`cliente-novo-${i}`} valor={v} onChange={novo => setNovosVeiculos(lista => lista.map((item, j) => j === i ? novo : item))}/>
+                                    </div>)}
+                                    {!veiculosExistentes.length && !novosVeiculos.length && <p className="text-muted small mb-0">Nenhum veículo adicionado. Você pode cadastrar o cliente sem veículo.</p>}
                                 </div>
                             </div>
 

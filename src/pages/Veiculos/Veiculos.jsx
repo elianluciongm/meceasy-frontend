@@ -4,6 +4,8 @@ import api from "../../services/api";
 import { useAtualizacaoTempoReal } from "../../services/adminRealtime";
 import { useAuth } from "../../context/AuthContext";
 import { confirmarExclusao, avisarErroOperacao } from "../../services/confirmacao";
+import CamposVeiculo, { VEICULO_VAZIO } from "../../components/CamposVeiculo";
+import { combustivelLabel } from "../../services/mascarasCadastro";
 
 function Veiculos() {
   const { usuario } = useAuth();
@@ -29,16 +31,12 @@ function Veiculos() {
 
   const [filtros, setFiltros] = useState({
     cliente: "",
-    placa: "",
-    modelo: "",
-    observacoes: "",
+    ...VEICULO_VAZIO,
   });
 
   const [form, setForm] = useState({
     cliente_id: "",
-    placa: "",
-    modelo: "",
-    observacoes: "",
+    ...VEICULO_VAZIO,
   });
 
   async function carregarDados() {
@@ -72,9 +70,7 @@ function Veiculos() {
   function limparFormulario() {
     setForm({
       cliente_id: "",
-      placa: "",
-      modelo: "",
-      observacoes: "",
+      ...VEICULO_VAZIO,
     });
 
     setVeiculoEditando(null);
@@ -83,9 +79,7 @@ function Veiculos() {
   function limparFiltros() {
     setFiltros({
       cliente: "",
-      placa: "",
-      modelo: "",
-      observacoes: "",
+      ...VEICULO_VAZIO,
     });
   }
 
@@ -116,7 +110,9 @@ function Veiculos() {
     setForm({
       cliente_id: vinculo?.cliente_id || "",
       placa: veiculo.placa || "",
+      marca: veiculo.marca || "",
       modelo: veiculo.modelo || "",
+      combustivel: veiculo.combustivel || "",
       observacoes: veiculo.observacoes || "",
     });
 
@@ -214,6 +210,8 @@ function Veiculos() {
       const dadosVeiculo = {
         placa: form.placa,
         modelo: form.modelo,
+        marca: form.marca || null,
+        combustivel: form.combustivel || null,
         observacoes: form.observacoes || null,
       };
 
@@ -280,12 +278,13 @@ function Veiculos() {
     const nomeCliente = cliente?.nome?.toLowerCase() || "";
     const placa = veiculo.placa?.toLowerCase() || "";
     const modelo = veiculo.modelo?.toLowerCase() || "";
+    const marca = veiculo.marca?.toLowerCase() || "";
     const observacoes = veiculo.observacoes?.toLowerCase() || "";
 
     return (
       nomeCliente.includes(filtros.cliente.toLowerCase()) &&
       placa.includes(filtros.placa.toLowerCase()) &&
-      modelo.includes(filtros.modelo.toLowerCase()) &&
+      `${marca} ${modelo}`.includes(filtros.modelo.toLowerCase()) &&
       observacoes.includes(filtros.observacoes.toLowerCase())
     );
   });
@@ -360,14 +359,14 @@ function Veiculos() {
           </div>
 
           <div className="col-md-3">
-            <label className="form-label">Modelo</label>
+            <label className="form-label">Marca / modelo</label>
             <input
               type="text"
               name="modelo"
               className="form-control"
               value={filtros.modelo}
               onChange={handleFiltroChange}
-              placeholder="Buscar por modelo"
+              placeholder="Buscar marca ou modelo"
             />
           </div>
 
@@ -416,7 +415,8 @@ function Veiculos() {
                   <th>ID</th>
                   <th>Cliente</th>
                   <th>Placa</th>
-                  <th>Modelo</th>
+                  <th>Marca e modelo</th>
+                  <th>Combustível</th>
                   <th>Observações</th>
                   <th className="text-end">Ações</th>
                 </tr>
@@ -431,7 +431,8 @@ function Veiculos() {
                       <td>{veiculo.id}</td>
                       <td>{cliente?.nome || "-"}</td>
                       <td>{veiculo.placa}</td>
-                      <td>{veiculo.modelo}</td>
+                      <td>{veiculo.marca || '—'} {veiculo.modelo}</td>
+                      <td>{combustivelLabel(veiculo.combustivel)}</td>
                       <td>{veiculo.observacoes || "-"}</td>
                       <td className="text-end">
                         <button
@@ -486,7 +487,9 @@ function Veiculos() {
               <div className="row g-3 mb-4">
                 <div className="col-md-6"><strong>Cliente</strong><div>{buscarClienteDoVeiculo(veiculoVisualizando.id)?.nome || "-"}</div></div>
                 <div className="col-md-6"><strong>Placa</strong><div>{veiculoVisualizando.placa}</div></div>
+                <div className="col-md-6"><strong>Marca</strong><div>{veiculoVisualizando.marca || 'Não informada'}</div></div>
                 <div className="col-md-6"><strong>Modelo</strong><div>{veiculoVisualizando.modelo}</div></div>
+                <div className="col-md-6"><strong>Combustível</strong><div>{combustivelLabel(veiculoVisualizando.combustivel)}</div></div>
                 <div className="col-md-6"><strong>Observações</strong><div>{veiculoVisualizando.observacoes || "-"}</div></div>
               </div>
 
@@ -597,40 +600,8 @@ function Veiculos() {
                   </select>
                 </div>
 
-                <div className="col-md-6">
-                  <label className="form-label">Placa</label>
-                  <input
-                    type="text"
-                    name="placa"
-                    className="form-control"
-                    value={form.placa}
-                    onChange={handleChange}
-                    placeholder="ABC1D23"
-                  />
-                </div>
-
-                <div className="col-md-6">
-                  <label className="form-label">Modelo</label>
-                  <input
-                    type="text"
-                    name="modelo"
-                    className="form-control"
-                    value={form.modelo}
-                    onChange={handleChange}
-                    placeholder="Fiat Palio 1.4 Flex"
-                  />
-                </div>
-
-                <div className="col-md-12">
-                  <label className="form-label">Observações</label>
-                  <textarea
-                    name="observacoes"
-                    className="form-control"
-                    rows="4"
-                    value={form.observacoes}
-                    onChange={handleChange}
-                    placeholder="Observações gerais sobre o veículo"
-                  ></textarea>
+                <div className="col-12">
+                  <CamposVeiculo valor={form} prefixo="veiculo-pagina" onChange={v => setForm(atual => ({ ...atual, ...v }))}/>
                 </div>
               </div>
 
