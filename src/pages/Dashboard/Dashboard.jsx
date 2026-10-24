@@ -1,4 +1,4 @@
-import { chaveDataOficina } from "../../services/horarioOficina";
+import { contarOs } from "./dashboardOs";
 import { useEffect, useMemo, useState } from "react";
 import api from "../../services/api";
 import { useAtualizacaoTempoReal } from "../../services/adminRealtime";
@@ -51,6 +51,26 @@ function garantirArray(valor) {
 }
 
 /*
+ * Gera uma chave YYYY-MM-DD usando horário LOCAL.
+ * Evita problemas causados pelo toISOString() / UTC.
+ */
+function formatarDataLocal(data) {
+    if (!(data instanceof Date)) {
+        return null;
+    }
+
+    if (Number.isNaN(data.getTime())) {
+        return null;
+    }
+
+    const ano = data.getFullYear();
+    const mes = String(data.getMonth() + 1).padStart(2, "0");
+    const dia = String(data.getDate()).padStart(2, "0");
+
+    return `${ano}-${mes}-${dia}`;
+}
+
+/*
  * Converte diferentes formatos vindos da API
  * para YYYY-MM-DD sem quebrar o Dashboard.
  */
@@ -77,7 +97,7 @@ function obterChaveData(valor) {
                 return null;
             }
 
-            return chaveDataOficina(data);
+            return formatarDataLocal(data);
         }
 
         /*
@@ -100,7 +120,7 @@ function obterChaveData(valor) {
         return null;
     }
 
-    return chaveDataOficina(data);
+    return formatarDataLocal(data);
 }
 
 function pegarDataItem(item) {
@@ -109,9 +129,9 @@ function pegarDataItem(item) {
     }
 
     return (
+        item.data_criacao ||
         item.created_at ||
         item.createdAt ||
-        item.data_criacao ||
         item.dataCriacao ||
         item.data_abertura ||
         item.dataAbertura ||
@@ -136,16 +156,28 @@ function normalizarStatus(status) {
 }
 
 function gerarUltimosDias(quantidadeDias) {
-    // Usar a data civil da oficina, mesmo se o dispositivo estiver em outro fuso.
-    const hoje = chaveDataOficina(new Date());
-    const [ano, mes, dia] = hoje.split("-").map(Number);
     const dias = [];
+
     for (let i = quantidadeDias - 1; i >= 0; i--) {
-        const data = new Date(Date.UTC(ano, mes - 1, dia - i, 12));
-        const chave = data.toISOString().slice(0, 10);
-        const [a, m, d] = chave.split("-");
-        dias.push({ chave, label: `${d}/${m}` });
+        const data = new Date();
+
+        /*
+         * Meio-dia evita comportamentos estranhos
+         * durante mudanças de horário/timezone.
+         */
+        data.setHours(12, 0, 0, 0);
+        data.setDate(data.getDate() - i);
+
+        dias.push({
+            chave: formatarDataLocal(data),
+
+            label: data.toLocaleDateString("pt-BR", {
+                day: "2-digit",
+                month: "2-digit",
+            }),
+        });
     }
+
     return dias;
 }
 
@@ -160,6 +192,7 @@ function Dashboard() {
     const [periodo, setPeriodo] = useState(30);
     const [carregando, setCarregando] = useState(false);
     const [erro, setErro] = useState("");
+    const [indisponivel, setIndisponivel] = useState({ clientes: false, veiculos: false, ordens: false, pecas: false });
 
     /* =========================================================
        CARREGAMENTO
@@ -194,31 +227,18 @@ function Dashboard() {
                 pecasResultado,
             ] = resultados;
 
-            const clientes =
-                clientesResultado.status === "fulfilled"
-                    ? garantirArray(clientesResultado.value.data)
-                    : [];
-
-            const veiculos =
-                veiculosResultado.status === "fulfilled"
-                    ? garantirArray(veiculosResultado.value.data)
-                    : [];
-
-            const ordens =
-                ordensResultado.status === "fulfilled"
-                    ? garantirArray(ordensResultado.value.data)
-                    : [];
-
-            const pecas =
-                pecasResultado.status === "fulfilled"
-                    ? garantirArray(pecasResultado.value.data)
-                    : [];
-
-            setDados({
-                clientes,
-                veiculos,
-                ordens,
-                pecas,
+            // Falha de API não significa cadastro vazio: mantém os últimos dados válidos.
+            setDados((anterior) => ({
+                clientes: clientesResultado.status === "fulfilled" ? garantirArray(clientesResultado.value.data) : anterior.clientes,
+                veiculos: veiculosResultado.status === "fulfilled" ? garantirArray(veiculosResultado.value.data) : anterior.veiculos,
+                ordens: ordensResultado.status === "fulfilled" ? garantirArray(ordensResultado.value.data) : anterior.ordens,
+                pecas: pecasResultado.status === "fulfilled" ? garantirArray(pecasResultado.value.data) : anterior.pecas,
+            }));
+            setIndisponivel({
+                clientes: clientesResultado.status === "rejected",
+                veiculos: veiculosResultado.status === "rejected",
+                ordens: ordensResultado.status === "rejected",
+                pecas: pecasResultado.status === "rejected",
             });
 
             /*
@@ -295,9 +315,7 @@ function Dashboard() {
     const totalVeiculos = dados.veiculos.length;
     const totalPecas = dados.pecas.length;
 
-    const ordensAbertas = dados.ordens.filter((ordem) => {
-        return ["PENDENTE", "ABERTA"].includes(normalizarStatus(ordem.status));
-    }).length;
+    const ordensAbertas = contarOs(dados.ordens).abertas;
 
     /* =========================================================
        DIAS DO PERÍODO
@@ -382,42 +400,11 @@ function Dashboard() {
        STATUS DAS ORDENS
     ========================================================= */
 
-    const ordensAbertasFiltradas = ordensFiltradas.filter((ordem) => {
-        const status = normalizarStatus(ordem.status);
-
-        return status === "PENDENTE" || status === "ABERTA";
-    }).length;
-
-    const ordensEmAndamentoFiltradas = ordensFiltradas.filter((ordem) => {
-        const status = normalizarStatus(ordem.status);
-
-        return (
-            status === "EM_ANDAMENTO" ||
-            status === "ANDAMENTO"
-        );
-    }).length;
-
-    const ordensFinalizadasFiltradas = ordensFiltradas.filter((ordem) => {
-        const status = normalizarStatus(ordem.status);
-
-        return (
-            status === "CONCLUIDA" ||
-            status === "CONCLUIDO" ||
-            status === "ENCERRADA" ||
-            status === "ENCERRADO" ||
-            status === "FINALIZADA" ||
-            status === "FINALIZADO"
-        );
-    }).length;
-
-    const ordensCanceladasFiltradas = ordensFiltradas.filter((ordem) => {
-        const status = normalizarStatus(ordem.status);
-
-        return (
-            status === "CANCELADA" ||
-            status === "CANCELADO"
-        );
-    }).length;
+    const contagemPeriodo = contarOs(ordensFiltradas);
+    const ordensAbertasFiltradas = contagemPeriodo.aguardando;
+    const ordensEmAndamentoFiltradas = contagemPeriodo.andamento;
+    const ordensFinalizadasFiltradas = contagemPeriodo.finalizada;
+    const ordensCanceladasFiltradas = contagemPeriodo.cancelada;
 
     /* =========================================================
        CRESCIMENTO POR DIA
@@ -441,7 +428,7 @@ function Dashboard() {
 
     const graficoOrdens = {
         labels: [
-            "Aberta",
+            "Aguardando início",
             "Em andamento",
             "Finalizada",
             "Cancelada",
@@ -591,7 +578,7 @@ function Dashboard() {
                         <div className="d-flex justify-content-between align-items-center">
                             <div>
                                 <span>Clientes</span>
-                                <h3>{totalClientes}</h3>
+                                <h3>{indisponivel.clientes ? "—" : totalClientes}</h3>
                             </div>
 
                             <div className="metric-icon">
@@ -606,7 +593,7 @@ function Dashboard() {
                         <div className="d-flex justify-content-between align-items-center">
                             <div>
                                 <span>Veículos</span>
-                                <h3>{totalVeiculos}</h3>
+                                <h3>{indisponivel.veiculos ? "—" : totalVeiculos}</h3>
                             </div>
 
                             <div className="metric-icon">
@@ -620,8 +607,8 @@ function Dashboard() {
                     <div className="metric-card">
                         <div className="d-flex justify-content-between align-items-center">
                             <div>
-                                <span>Ordens abertas</span>
-                                <h3>{ordensAbertas}</h3>
+                                <span title="OS aguardando autorização/início ou em andamento">Ordens abertas</span>
+                                <h3>{indisponivel.ordens ? "—" : ordensAbertas}</h3>
                             </div>
 
                             <div className="metric-icon">
@@ -636,7 +623,7 @@ function Dashboard() {
                         <div className="d-flex justify-content-between align-items-center">
                             <div>
                                 <span>Peças</span>
-                                <h3>{totalPecas}</h3>
+                                <h3>{indisponivel.pecas ? "—" : totalPecas}</h3>
                             </div>
 
                             <div className="metric-icon">

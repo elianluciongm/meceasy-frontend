@@ -15,6 +15,7 @@ function Login() {
 
     async function handleSubmit(e) {
         e.preventDefault();
+        if (carregando) return;
 
         setErro("");
         setCarregando(true);
@@ -23,7 +24,19 @@ function Login() {
             const resultado = await login(usuarioLogin, senha);
             navigate(resultado.usuario?.perfil === "MECANICO" ? "/ordens-servico" : "/dashboard");
         } catch (error) {
-            setErro(error.response?.data?.mensagem || "Erro ao realizar login.");
+            const codigo = error.code;
+            const mensagemServidor = error.response?.data?.mensagem;
+            if (codigo === "ECONNABORTED" || codigo === "ETIMEDOUT") {
+                setErro("O servidor demorou para responder. Verifique a conexão e tente entrar novamente.");
+            } else if (!error.response) {
+                setErro("Não foi possível conectar ao MecEasy. Confira sua internet e tente novamente.");
+            } else if (error.response.status === 429) {
+                setErro("Muitas tentativas de acesso. Aguarde um pouco antes de tentar novamente.");
+            } else if (error.response.status >= 500) {
+                setErro("O MecEasy está com dificuldade para responder. Tente novamente em instantes.");
+            } else {
+                setErro(mensagemServidor || "Não foi possível entrar. Confira usuário e senha.");
+            }
         } finally {
             setCarregando(false);
         }
@@ -95,6 +108,7 @@ function Login() {
                                     onChange={(e) => setUsuarioLogin(e.target.value)}
                                     placeholder="Digite seu usuário"
                                     autoComplete="username"
+                                    required
                                 />
                             </div>
                         </div>
@@ -111,6 +125,7 @@ function Login() {
                                     onChange={(e) => setSenha(e.target.value)}
                                     placeholder="Digite sua senha"
                                     autoComplete="current-password"
+                                    required
                                 />
 
                                 <button

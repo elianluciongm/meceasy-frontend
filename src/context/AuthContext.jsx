@@ -45,7 +45,7 @@ export function AuthProvider({ children }) {
     }, [sessao.token]);
 
     async function login(usuarioLogin, senha) {
-        const response = await api.post("/auth/login", { usuario: usuarioLogin, senha });
+        const response = await api.post("/auth/login", { usuario: usuarioLogin.trim(), senha }, { timeout: 15000 });
         const { token, usuario } = response.data;
         salvarSessao(token, usuario);
         setSessao({ token, usuario });

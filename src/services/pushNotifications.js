@@ -29,7 +29,9 @@ export async function ativarNotificacoes() {
         throw new Error("Este navegador não oferece suporte a notificações push.");
     }
 
-    const permission = await Notification.requestPermission();
+    const permission = Notification.permission === "granted"
+        ? "granted"
+        : await Notification.requestPermission();
 
     if (permission !== "granted") {
         if (permission === "denied") {
@@ -51,12 +53,25 @@ export async function ativarNotificacoes() {
         throw new Error("A chave pública de notificações não está configurada no servidor.");
     }
 
+    const chaveAtual = urlBase64ToUint8Array(data.publicKey);
     let subscription = await registration.pushManager.getSubscription();
+
+    // Chaves trocadas na VPS exigem uma nova assinatura no navegador.
+    if (subscription) {
+        const anterior = subscription.options?.applicationServerKey;
+        const bytes = anterior ? new Uint8Array(anterior) : null;
+        const mesmaChave = bytes && bytes.length === chaveAtual.length &&
+            bytes.every((byte, i) => byte === chaveAtual[i]);
+        if (!mesmaChave) {
+            await subscription.unsubscribe();
+            subscription = null;
+        }
+    }
 
     if (!subscription) {
         subscription = await registration.pushManager.subscribe({
             userVisibleOnly: true,
-            applicationServerKey: urlBase64ToUint8Array(data.publicKey),
+            applicationServerKey: chaveAtual,
         });
     }
 

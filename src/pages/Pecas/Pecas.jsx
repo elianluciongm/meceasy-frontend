@@ -1,3 +1,4 @@
+import MenuAcoesTabela from "../../components/MenuAcoesTabela";
 import { useEffect, useState } from "react";
 import api from "../../services/api";
 import { formatarHorarioLog } from "../../services/horarioLog";
@@ -214,9 +215,14 @@ function Pecas() {
                                     <tr key={peca.id}>
                                         <td>{peca.id}</td><td>{peca.nome}</td><td>{peca.quantidade}</td><td>{badgeEstoque(peca.quantidade)}</td>
                                         <td className="text-end">
-                                            {podeMovimentar && <button className="btn btn-sm btn-success me-2" onClick={() => abrirMovimentacao(peca)}><i className="bi bi-arrow-left-right me-1"></i>Movimentar</button>}
-                                            <button className="btn btn-sm btn-outline-secondary me-2" onClick={() => abrirHistorico(peca)}><i className="bi bi-clock-history me-1"></i>Histórico</button>
-                                            {podeGerenciar && <><button className="btn btn-sm btn-outline-primary me-2" onClick={() => abrirEditar(peca)}><i className="bi bi-pencil-square me-1"></i>Editar</button><button className="btn btn-sm btn-outline-danger" title={Number(peca.quantidade) > 0 ? "Para excluir, dê saída em todo o estoque." : "Excluir peça"} onClick={() => excluirPeca(peca.id)}><i className="bi bi-trash me-1"></i>Excluir</button></>}
+                                            <div className="d-inline-flex align-items-center gap-2">
+                                                {podeMovimentar && <button className="btn btn-sm btn-success" onClick={() => abrirMovimentacao(peca)}><i className="bi bi-arrow-left-right me-1" />Movimentar</button>}
+                                                <button className="btn btn-sm btn-outline-secondary" onClick={() => abrirHistorico(peca)}><i className="bi bi-clock-history me-1" />Histórico</button>
+                                                {podeGerenciar && <MenuAcoesTabela identificacao={`peça ${peca.nome}`} opcoes={[
+                                                    { rotulo: "Editar", icone: "bi-pencil-square", aoClicar: () => abrirEditar(peca) },
+                                                    { rotulo: "Excluir", icone: "bi-trash", perigo: true, aoClicar: () => excluirPeca(peca.id) },
+                                                ]} />}
+                                            </div>
                                         </td>
                                     </tr>
                                 ))}

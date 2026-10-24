@@ -6841,3 +6841,21 @@ textarea.form-control {
 .cliente-veiculo-grupo { border: 1px solid var(--color-border, #d8e1ec); border-radius: 12px; padding: 14px; margin-top: 12px; background: var(--color-surface, #fff); }
 .cliente-veiculo-grupo > strong { display: block; margin-bottom: 12px; }
 @media (max-width: 575px) { .cliente-veiculo-grupo { padding: 11px; } }
+
+/* Menu de ações compacto das listagens: flutua acima de table-responsive. */
+.meceasy-acoes-trigger { min-width: 40px; min-height: 40px; padding: 7px 10px; border-radius: 10px; }
+.meceasy-acoes-menu {
+    position: fixed; z-index: 15000; width: 208px; display: flex; flex-direction: column;
+    background: #fff; border: 1px solid #d9e2ef; border-radius: 12px;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, .18); padding: 5px;
+}
+.meceasy-acoes-menu button {
+    display: flex; align-items: center; gap: 10px; width: 100%;
+    border: 0; background: transparent; border-radius: 8px;
+    padding: 11px 10px; min-height: 42px; text-align: left;
+    color: #25324a; font-weight: 600; font-size: .9rem;
+}
+.meceasy-acoes-menu button:hover, .meceasy-acoes-menu button:focus-visible { background: #eaf2ff; outline: none; }
+.meceasy-acoes-menu button.meceasy-acoes-perigo { color: #b42318; }
+.meceasy-acoes-menu button.meceasy-acoes-perigo:hover { background: #fff0ee; }
+.meceasy-acoes-trigger:focus-visible { outline: 3px solid #1c71d8; outline-offset: 2px; }

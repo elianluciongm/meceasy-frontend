@@ -1,3 +1,4 @@
+import MenuAcoesTabela from "../../components/MenuAcoesTabela";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../../services/api";
@@ -435,31 +436,11 @@ function Veiculos() {
                       <td>{combustivelLabel(veiculo.combustivel)}</td>
                       <td>{veiculo.observacoes || "-"}</td>
                       <td className="text-end">
-                        <button
-                          className="btn btn-sm btn-outline-secondary me-2"
-                          onClick={() => abrirVisualizarVeiculo(veiculo)}
-                        >
-                          <i className="bi bi-eye me-1"></i>
-                          Visualizar
-                        </button>
-
-                        <button
-                          className="btn btn-sm btn-outline-primary me-2"
-                          onClick={() => abrirModalEditarVeiculo(veiculo)}
-                        >
-                          <i className="bi bi-pencil-square me-1"></i>
-                          Editar
-                        </button>
-
-                        {podeExcluir && (
-                          <button
-                            className="btn btn-sm btn-outline-danger"
-                            onClick={() => deletarVeiculo(veiculo.id)}
-                          >
-                            <i className="bi bi-trash me-1"></i>
-                            Excluir
-                          </button>
-                        )}
+                        <MenuAcoesTabela identificacao={`veículo ${veiculo.placa}`} opcoes={[
+                          { rotulo: "Visualizar", icone: "bi-eye", aoClicar: () => abrirVisualizarVeiculo(veiculo) },
+                          { rotulo: "Editar", icone: "bi-pencil-square", aoClicar: () => abrirModalEditarVeiculo(veiculo) },
+                          ...(podeExcluir ? [{ rotulo: "Excluir", icone: "bi-trash", perigo: true, aoClicar: () => deletarVeiculo(veiculo.id) }] : []),
+                        ]} />
                       </td>
                     </tr>
                   );

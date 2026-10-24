@@ -1,8 +1,9 @@
+import MenuAcoesTabela from "../../components/MenuAcoesTabela";
 import { useEffect, useState } from "react";
 import api from "../../services/api";
 import { useAtualizacaoTempoReal } from "../../services/adminRealtime";
 import { useAuth } from "../../context/AuthContext";
-import { confirmarExclusao, avisarErroOperacao } from "../../services/confirmacao";
+import { confirmarExclusao } from "../../services/confirmacao";
 
 function Servicos() {
     const { usuario } = useAuth();
@@ -93,7 +94,7 @@ function Servicos() {
             setSucesso("Serviço excluído com sucesso.");
             await carregar();
         } catch (error) {
-            await avisarErroOperacao({ titulo: "Não foi possível excluir serviço", mensagem: error.response?.data?.mensagem || "Erro ao excluir serviço." });
+            setErro(error.response?.data?.mensagem || "Erro ao excluir serviço.");
         }
     }
 
@@ -147,7 +148,10 @@ function Servicos() {
                                 {filtrados.map((s) => (
                                     <tr key={s.id}>
                                         <td>{s.id}</td><td>{s.descricao}</td><td>{moeda(s.valor_base)}</td><td>{s.tempo_estimado || "-"}</td>
-                                        {podeGerenciar && <td className="text-end"><button className="btn btn-sm btn-outline-primary me-2" onClick={() => editar(s)}><i className="bi bi-pencil-square me-1"></i>Editar</button><button className="btn btn-sm btn-outline-danger" onClick={() => excluir(s.id)}><i className="bi bi-trash me-1"></i>Excluir</button></td>}
+                                        {podeGerenciar && <td className="text-end"><MenuAcoesTabela identificacao={`serviço ${s.descricao}`} opcoes={[
+                                            { rotulo: "Editar", icone: "bi-pencil-square", aoClicar: () => editar(s) },
+                                            { rotulo: "Excluir", icone: "bi-trash", perigo: true, aoClicar: () => excluir(s.id) },
+                                        ]} /></td>}
                                     </tr>
                                 ))}
                             </tbody>
