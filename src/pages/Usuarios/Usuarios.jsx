@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import api from "../../services/api";
 import { useAtualizacaoTempoReal } from "../../services/adminRealtime";
 import { confirmarExclusao, avisarErroOperacao } from "../../services/confirmacao";
+import MenuAcoesTabela from "../../components/MenuAcoesTabela";
 
 function Usuarios() {
     const [usuarios, setUsuarios] = useState([]);
@@ -331,21 +332,10 @@ function Usuarios() {
                                         <td>{usuarioItem.usuario}</td>
                                         <td>{badgePerfil(usuarioItem.perfil)}</td>
                                         <td className="text-end">
-                                            <button
-                                                className="btn btn-sm btn-outline-primary me-2"
-                                                onClick={() => abrirModalEditarUsuario(usuarioItem)}
-                                            >
-                                                <i className="bi bi-pencil-square me-1"></i>
-                                                Editar
-                                            </button>
-
-                                            <button
-                                                className="btn btn-sm btn-outline-danger"
-                                                onClick={() => deletarUsuario(usuarioItem.id)}
-                                            >
-                                                <i className="bi bi-trash me-1"></i>
-                                                Excluir
-                                            </button>
+                                            <MenuAcoesTabela identificacao={`usuário ${usuarioItem.usuario}`} opcoes={[
+                                                { rotulo: "Editar", icone: "bi-pencil-square", aoClicar: () => abrirModalEditarUsuario(usuarioItem) },
+                                                { rotulo: "Excluir", icone: "bi-trash", perigo: true, aoClicar: () => deletarUsuario(usuarioItem.id) },
+                                            ]} />
                                         </td>
                                     </tr>
                                 ))}

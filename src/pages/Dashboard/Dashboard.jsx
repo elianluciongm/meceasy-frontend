@@ -1,6 +1,7 @@
 import { contarOs } from "./dashboardOs";
 import { useEffect, useMemo, useState } from "react";
 import api from "../../services/api";
+import NotificacoesOrcamento from "../../components/NotificacoesOrcamento";
 import { useAtualizacaoTempoReal } from "../../services/adminRealtime";
 
 import {
@@ -543,6 +544,8 @@ function Dashboard() {
                     <p>Visão geral da oficina.</p>
                 </div>
 
+                <div className="meceasy-cabecalho-acoes">
+                <NotificacoesOrcamento />
                 <button
                     className="btn btn-outline-primary"
                     onClick={carregarDashboard}
@@ -557,6 +560,7 @@ function Dashboard() {
                         ? "Atualizando..."
                         : "Atualizar"}
                 </button>
+                </div>
             </div>
 
             {erro && (

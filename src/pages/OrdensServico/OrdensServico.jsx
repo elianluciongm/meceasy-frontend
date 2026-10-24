@@ -8,6 +8,7 @@ import { confirmarExclusao, avisarErroOperacao } from "../../services/confirmaca
 import DetalhesOrdemServico from "./DetalhesOrdemServico";
 import EditorOrcamento from "./EditorOrcamento";
 import PreviewFotosPendentes from "./PreviewFotosPendentes";
+import NotificacoesOrcamento from "../../components/NotificacoesOrcamento";
 import { formatarCampoDataHora, itensOrcamentoAlterados } from "./datasOs";
 import { formatarDataHoraOficina, formatarDataCurtaOficina } from "../../services/horarioOficina";
 import { mascaraCpfCnpj, mascaraTelefone, mascaraPlaca, COMBUSTIVEIS, somenteDigitos } from "../../services/mascarasCadastro";
@@ -824,7 +825,7 @@ function OrdensServico() {
         <div>
             <div className="page-title d-flex justify-content-between align-items-center">
                 <div><h1>Ordens de Serviço</h1><p>Acompanhe claramente orçamento, execução, conclusão e histórico de cada atendimento.</p></div>
-                <button className="btn btn-primary" onClick={abrirNova}><i className="bi bi-plus-lg me-2"></i>Nova ordem</button>
+                <div className="meceasy-cabecalho-acoes"><NotificacoesOrcamento /><button className="btn btn-primary" onClick={abrirNova}><i className="bi bi-plus-lg me-2"></i>Nova ordem</button></div>
             </div>
             {erro && !modalAberto && !modalVisualizar && <div className="alert alert-danger" role="alert">{erro}</div>}
             {linkWhatsAppManual && !modalVisualizar && <div className="alert alert-info" role="status"><button type="button" onClick={() => window.open(linkWhatsAppManual, "meceasy_whatsapp")} className="btn btn-sm btn-success"><i className="bi bi-whatsapp me-1"></i>Abrir WhatsApp</button></div>}
