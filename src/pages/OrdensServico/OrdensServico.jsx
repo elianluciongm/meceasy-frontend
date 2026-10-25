@@ -63,6 +63,10 @@ function OrdensServico() {
     const [ordemEditando, setOrdemEditando] = useState(null);
     const [ordemVisualizando, setOrdemVisualizando] = useState(null);
     const [form, setForm] = useState(FORM_INICIAL);
+    // Não reenviar horários persistidos ao salvar ou registrar entrega.
+    // Uma correção exige uma ação explícita do usuário.
+    const [corrigirInicio, setCorrigirInicio] = useState(false);
+    const [corrigirConclusao, setCorrigirConclusao] = useState(false);
 
     const [itensPeca, setItensPeca] = useState([]);
     const [itensServico, setItensServico] = useState([]);
@@ -158,6 +162,8 @@ function OrdensServico() {
     }, [location.state?.abrirOsId, location.pathname, carregando, ordens, navigate]);
 
     function limparFormulario() {
+        setCorrigirInicio(false);
+        setCorrigirConclusao(false);
         setForm({ ...FORM_INICIAL, data_criacao: formatarCampoDataHora() });
         setItensPeca([]);
         setItensServico([]);
@@ -181,6 +187,8 @@ function OrdensServico() {
     }
 
     async function abrirEditar(ordem, abaInicial = "entrada") {
+        setCorrigirInicio(false);
+        setCorrigirConclusao(false);
         setAbaEdicao(abaInicial === "vistoria" ? "entrada" : abaInicial);
         setOrdemEditando(ordem);
         setErro(""); setSucesso("");
@@ -308,7 +316,7 @@ function OrdensServico() {
         if (ordem.status === "EM_ANDAMENTO" && ordem.status_orcamento === "REPROVADO") return { chave: "REVISAR_ORCAMENTO", titulo: "Em andamento · complemento recusado", classe: "os-stage-cancelada", grupo: "ATIVA" };
         if (ordem.status === "EM_ANDAMENTO") return { chave: "EM_ANDAMENTO", titulo: "Em andamento", classe: "os-stage-andamento", grupo: "ATIVA" };
         if ((ordem.status_orcamento || "PENDENTE") === "REPROVADO") return { chave: "CANCELADA", titulo: "Orçamento reprovado", classe: "os-stage-cancelada", grupo: "FINALIZADA" };
-        return { chave: "AGUARDANDO_APROVACAO", titulo: "Aguardando aprovação do orçamento", classe: "os-stage-pendente", grupo: "ATIVA" };
+        return { chave: "AGUARDANDO_APROVACAO", titulo: "Em andamento · orçamento pendente", classe: "os-stage-andamento", grupo: "ATIVA" };
     }
 
     function situacaoDaLista(ordem) {
@@ -316,7 +324,8 @@ function OrdensServico() {
         if (ordem.status === "CANCELADA") return { texto: "Cancelada", icone: "bi-x-circle", classe: "os-stage-cancelada" };
         if (ordem.status === "CONCLUIDA") return { texto: "Concluída", icone: "bi-check-circle", classe: "os-stage-concluida" };
         if (ordem.status === "EM_ANDAMENTO") return { texto: "Em andamento", icone: "bi-tools", classe: "os-stage-andamento" };
-        return { texto: "Aguardando aprovação", icone: "bi-hourglass-split", classe: "os-stage-pendente" };
+        // A OS permanece aberta/em andamento, independentemente de já ter orçamento.
+        return { texto: "Em andamento", icone: "bi-tools", classe: "os-stage-andamento" };
     }
 
     function detalheHorarioLista(ordem) {
@@ -333,7 +342,8 @@ function OrdensServico() {
         if (ordem.status_orcamento === "APROVADO") return { texto: "Orçamento aprovado", icone: "bi-check-circle", classe: "os-budget-state-approved" };
         if (ordem.status_orcamento === "REPROVADO") return { texto: "Orçamento recusado", icone: "bi-x-circle", classe: "os-budget-state-rejected" };
         if (ordem.status === "EM_ANDAMENTO") return { texto: "Novo orçamento pendente", icone: "bi-clock-history", classe: "os-budget-state-pending" };
-        return { texto: "Aguardando cliente", icone: "bi-clock-history", classe: "os-budget-state-pending" };
+        const possuiItens = (ordem.pecas_os?.length || 0) + (ordem.servicos_os?.length || 0) > 0;
+        return { texto: possuiItens ? "Aguardando aprovação" : "Orçamento a montar", icone: possuiItens ? "bi-clock-history" : "bi-receipt", classe: "os-budget-state-pending" };
     }
 
     function adicionarPeca() {
@@ -608,7 +618,7 @@ function OrdensServico() {
     }
 
     function definirStatus(novoStatus) {
-        if (novoStatus === "CONCLUIDA" && form.data_criacao > formatarCampoDataHora()) {
+        if (novoStatus === "CONCLUIDA" && (!ordemEditando || corrigirInicio) && form.data_criacao > formatarCampoDataHora()) {
             setErro("O início da OS está no futuro. Ajuste a data e hora na etapa Entrada antes de concluir.");
             return;
         }
@@ -631,14 +641,23 @@ function OrdensServico() {
         if (enviarOrcamento && !podeEnviarOrcamento) return setErro("Altere os itens do orçamento antes de solicitar nova aprovação.");
         if (form.status === "CONCLUIDA" && (ordemEditando?.status_orcamento !== "APROVADO" || orcamentoAlterado)) return setErro("Não é possível concluir: o orçamento atual precisa ser aprovado pelo cliente.");
         const agoraOficina = formatarCampoDataHora();
-        if (form.data_criacao > agoraOficina) return setErro("A data e hora de início estão no futuro. Corrija o início da OS antes de salvar ou concluir.");
-        if (["CONCLUIDA", "ENCERRADA"].includes(form.status) && form.data_conclusao && form.data_conclusao < form.data_criacao) {
+        const validandoInicio = !ordemEditando || corrigirInicio;
+        const concluindoAgora = form.status === "CONCLUIDA" && ordemEditando?.status !== "CONCLUIDA";
+        const validandoConclusao = concluindoAgora || (corrigirConclusao && form.status === "CONCLUIDA");
+        // Horários antigos podem ter sido convertidos erroneamente em edições anteriores.
+        // Não interpretá-los nem reenviá-los quando o usuário não pediu uma correção.
+        if (validandoInicio && form.data_criacao > agoraOficina) return setErro("A data e hora de início estão no futuro. Corrija o início da OS antes de salvar.");
+        if (validandoConclusao && !form.data_conclusao) {
             setAbaEdicao("conclusao");
-            return setErro("A conclusão é anterior ao início da OS. Confira as duas datas e os horários na aba Entrada e na aba Conclusão.");
+            return setErro("Informe a data e hora de conclusão do serviço.");
         }
-        if (["CONCLUIDA", "ENCERRADA"].includes(form.status) && form.data_conclusao > agoraOficina) {
+        if (validandoConclusao && form.data_conclusao > agoraOficina) {
             setAbaEdicao("conclusao");
-            return setErro("A data e hora de conclusão não podem estar no futuro. Confira o horário da oficina.");
+            return setErro("A data e hora de conclusão não podem estar no futuro.");
+        }
+        if (validandoConclusao && validandoInicio && form.data_conclusao < form.data_criacao) {
+            setAbaEdicao("conclusao");
+            return setErro("A conclusão é anterior ao início da OS. Confira os horários.");
         }
         if (enviarOrcamento && !normalizarTelefoneWhatsApp(clientes.find(c => Number(c.id) === Number(form.cliente_id))?.telefone)) return setErro("Para enviar, informe um WhatsApp com DDD no cadastro do cliente.");
 
@@ -651,8 +670,10 @@ function OrdensServico() {
                 cliente_id: Number(form.cliente_id),
                 veiculo_id: Number(form.veiculo_id),
                 solicitado: form.solicitado.trim(),
-                data_criacao: form.data_criacao,
-                ...(["CONCLUIDA", "ENCERRADA"].includes(form.status) && form.data_conclusao ? { data_conclusao: form.data_conclusao } : {}),
+                ...(!ordemEditando || corrigirInicio ? { data_criacao: form.data_criacao } : {}),
+                ...(ordemEditando && corrigirInicio ? { corrigir_data_criacao: true } : {}),
+                ...(validandoConclusao ? { data_conclusao: form.data_conclusao } : {}),
+                ...(ordemEditando && corrigirConclusao && form.status === "CONCLUIDA" ? { corrigir_data_conclusao: true } : {}),
                 nova_observacao: form.nova_observacao.trim() || undefined,
                 conclusao: form.conclusao.trim() || null,
                 status: ordemEditando ? form.status : "PENDENTE",
@@ -717,9 +738,17 @@ function OrdensServico() {
         catch (error) { await avisarErroOperacao({ titulo: "Não foi possível excluir os", mensagem: error.response?.data?.mensagem || "Erro ao excluir OS." }); }
     }
 
+    // Só existe orçamento aguardando aprovação quando já há itens montados.
+    // OS recém-criada sem orçamento continua apenas no filtro Em andamento.
+    function orcamentoAguardandoAprovacao(ordem) {
+        return !["CONCLUIDA", "ENCERRADA", "CANCELADA"].includes(ordem.status) &&
+            (ordem.status_orcamento || "PENDENTE") === "PENDENTE" &&
+            (ordem.pecas_os?.length || 0) + (ordem.servicos_os?.length || 0) > 0;
+    }
+
     const resumoLista = useMemo(() => ({
         TODAS: ordens.length,
-        AGUARDANDO: ordens.filter((o) => obterEtapa(o).chave === "AGUARDANDO_APROVACAO").length,
+        AGUARDANDO: ordens.filter(orcamentoAguardandoAprovacao).length,
         ANDAMENTO: ordens.filter((o) => !["CONCLUIDA", "ENCERRADA", "CANCELADA"].includes(o.status)).length,
         CONCLUIDAS: ordens.filter((o) => o.status === "CONCLUIDA").length,
         FINALIZADAS: ordens.filter((o) => ["ENCERRADA", "CANCELADA"].includes(o.status)).length,
@@ -730,7 +759,7 @@ function OrdensServico() {
         const textoBusca = [ordem.id, cliente?.nome, veiculo?.placa, veiculo?.modelo, ordem.solicitado]
             .filter(Boolean).join(" ").toLocaleLowerCase("pt-BR");
         const correspondeRapido = filtroRapido === "TODAS" ||
-            (filtroRapido === "AGUARDANDO" && etapa.chave === "AGUARDANDO_APROVACAO") ||
+            (filtroRapido === "AGUARDANDO" && orcamentoAguardandoAprovacao(ordem)) ||
             (filtroRapido === "ANDAMENTO" && !["CONCLUIDA", "ENCERRADA", "CANCELADA"].includes(ordem.status)) ||
             (filtroRapido === "CONCLUIDAS" && ordem.status === "CONCLUIDA") ||
             (filtroRapido === "FINALIZADAS" && ["ENCERRADA", "CANCELADA"].includes(ordem.status));
@@ -811,7 +840,7 @@ function OrdensServico() {
                         </div>
                         <div className="os-ux-orcamento">
                             <span className={`os-budget-state ${orcamento.classe}`}><i className={`bi ${orcamento.icone}`} aria-hidden="true" />{orcamento.texto}</span>
-                            <span className="os-ux-subtexto">{ordem.status_orcamento === "PENDENTE" ? "Aguardando aprovação" : ordem.status_orcamento === "APROVADO" ? "Autorizado pelo cliente" : ordem.status_orcamento === "REPROVADO" ? "Necessita revisão" : "Status do orçamento"}</span>
+                            <span className="os-ux-subtexto">{ordem.status_orcamento === "PENDENTE" ? (temItensOrcamento ? "Pendente de autorização" : "Ainda sem itens") : ordem.status_orcamento === "APROVADO" ? "Autorizado pelo cliente" : ordem.status_orcamento === "REPROVADO" ? "Necessita revisão" : "Status do orçamento"}</span>
                         </div>
                         <div className="os-compact-valor"><strong>{moeda(ordem.valor_total)}</strong></div>
                         <div className="os-compact-controles">
@@ -950,7 +979,13 @@ function OrdensServico() {
                             {mostrarNovoVeiculo && form.cliente_id && <div className="col-12"><div className="quick-create-panel"><div className="quick-create-header"><strong>Cadastrar veículo para o cliente selecionado</strong><span>O vínculo é criado automaticamente.</span></div><div className="row g-2"><div className="col-md-3"><input className="form-control" placeholder="Placa" value={novoVeiculo.placa} onChange={(e) => setNovoVeiculo({ ...novoVeiculo, placa: mascaraPlaca(e.target.value) })} /></div><div className="col-md-3"><input className="form-control" placeholder="Marca" value={novoVeiculo.marca} onChange={(e) => setNovoVeiculo({ ...novoVeiculo, marca: e.target.value })} /></div><div className="col-md-3"><input className="form-control" placeholder="Modelo" value={novoVeiculo.modelo} onChange={(e) => setNovoVeiculo({ ...novoVeiculo, modelo: e.target.value })} /></div><div className="col-md-3"><select className="form-select" aria-label="Combustível" value={novoVeiculo.combustivel} onChange={(e) => setNovoVeiculo({ ...novoVeiculo, combustivel: e.target.value })}><option value="">Combustível</option>{COMBUSTIVEIS.map(([id, nome]) => <option key={id} value={id}>{nome}</option>)}</select></div><div className="col-12"><input className="form-control" placeholder="Observações do veículo" value={novoVeiculo.observacoes} onChange={(e) => setNovoVeiculo({ ...novoVeiculo, observacoes: e.target.value })} /></div><div className="col-12 text-end"><button type="button" className="btn btn-primary btn-sm" onClick={cadastrarVeiculoRapido} disabled={salvandoRapido}>Salvar novo veículo</button></div></div></div></div>}
 
                             <div className="col-12"><div className="os-subsection-title"><div><h6>Chegada do veículo</h6><p>Registre o motivo que o cliente informou e, se desejar, as fotos da vistoria.</p></div></div></div>
-                            <div className="col-md-6"><label className="form-label" htmlFor="os-data-inicio">Data e hora de início *</label><input id="os-data-inicio" name="data_criacao" type="datetime-local" className="form-control" value={form.data_criacao} onChange={handleChange} required /><div className="form-text">Horário da oficina (Brasília). Pode ser anterior, mas não futuro. Na conclusão, o horário final deve ser igual ou posterior ao início.</div></div>
+                            <div className="col-md-6">
+                                <label className="form-label" htmlFor="os-data-inicio">Data e hora de início *</label>
+                                <input id="os-data-inicio" name="data_criacao" type="datetime-local" className="form-control" value={form.data_criacao} onChange={handleChange} disabled={!!ordemEditando && !corrigirInicio} required />
+                                {ordemEditando ? <div className="form-text">Horário registrado e preservado ao salvar.
+                                    {!corrigirInicio ? <button type="button" className="btn btn-link btn-sm p-0 ms-2" onClick={() => setCorrigirInicio(true)}>Corrigir horário de início</button> : <button type="button" className="btn btn-link btn-sm p-0 ms-2" onClick={() => { setCorrigirInicio(false); setForm((atual) => ({ ...atual, data_criacao: formatarCampoDataHora(ordemEditando.data_criacao || ordemEditando.created_at) })); }}>Cancelar correção</button>}
+                                </div> : <div className="form-text">Horário da oficina (Brasília). Pode ser anterior, mas não futuro.</div>}
+                            </div>
             <div className="col-12"><label className="form-label">Solicitação do cliente *</label><textarea name="solicitado" className="form-control" rows="3" value={form.solicitado} onChange={handleChange} placeholder="O que o cliente relatou sobre o veículo?" /></div>
 
                             <div className="col-12"><hr /><div className="os-subsection-title"><div><h6>Vistoria de chegada</h6><p>Etapa opcional: tire fotos assim que o veículo chegar, antes de iniciar o serviço. As imagens ajudam a documentar riscos e avarias que já existiam.</p></div></div></div>
@@ -997,7 +1032,13 @@ function OrdensServico() {
                                     {ordemEditando && ["PENDENTE", "ABERTA"].includes(ordemEditando.status) && ordemEditando.status_orcamento === "PENDENTE" && <div className="os-flow-help"><i className="bi bi-hourglass-split"></i>Aprovação pendente: na etapa Orçamento clique em "Salvar e enviar pelo WhatsApp" ou use a aprovação manual na visualização.</div>}
                                 </div>
                             </div>
-                            {form.status === "CONCLUIDA" && <div className="col-md-6"><label htmlFor="os-data-conclusao" className="form-label">Data e hora real da conclusão *</label><input id="os-data-conclusao" name="data_conclusao" type="datetime-local" className="form-control" value={form.data_conclusao} onChange={handleChange} required /><div className="form-text">Informe quando o serviço realmente terminou, mesmo que tenha sido outro dia.</div></div>}
+                            {form.status === "CONCLUIDA" && <div className="col-md-6">
+                                <label htmlFor="os-data-conclusao" className="form-label">Data e hora real da conclusão *</label>
+                                <input id="os-data-conclusao" name="data_conclusao" type="datetime-local" className="form-control" value={form.data_conclusao} onChange={handleChange} disabled={ordemEditando?.status === "CONCLUIDA" && !corrigirConclusao} required />
+                                {ordemEditando?.status === "CONCLUIDA" ? <div className="form-text">Conclusão já registrada. Ao editar ou entregar, o horário não será alterado.
+                                    {!corrigirConclusao ? <button type="button" className="btn btn-link btn-sm p-0 ms-2" onClick={() => setCorrigirConclusao(true)}>Corrigir horário da conclusão</button> : <button type="button" className="btn btn-link btn-sm p-0 ms-2" onClick={() => { setCorrigirConclusao(false); setForm((atual) => ({ ...atual, data_conclusao: formatarCampoDataHora(ordemEditando.data_conclusao) })); }}>Cancelar correção</button>}
+                                </div> : <div className="form-text">Informe quando o serviço realmente terminou, mesmo que tenha sido outro dia.</div>}
+                            </div>}
                             {ordemEditando?.status === "CONCLUIDA" && form.status === "ENCERRADA" && <div className="col-12"><p className="form-text">Conclusão registrada em {formatarDataHoraOficina(ordemEditando.data_conclusao)}.</p></div>}
                             {form.status === "CANCELADA" && <div className="col-12"><label className="form-label">Motivo do cancelamento *</label><textarea name="motivo_cancelamento" className="form-control" rows="2" value={form.motivo_cancelamento} onChange={handleChange} placeholder="Informe por que esta OS está sendo cancelada" /></div>}
                             <div className="col-12"><label className="form-label">Conclusão do serviço (rascunho permitido)</label><textarea name="conclusao" className="form-control" rows="4" value={form.conclusao} onChange={handleChange} placeholder="Descreva o que foi realizado, o resultado e as orientações ao cliente." /><div className="form-text">Você pode escrever e salvar agora. O cliente só terá acesso ao texto após a OS ser marcada como concluída.</div></div>

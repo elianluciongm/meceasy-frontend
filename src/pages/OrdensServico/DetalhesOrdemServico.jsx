@@ -39,7 +39,7 @@ function obterSituacao(ordem) {
             : ordem.status_orcamento === "REPROVADO"
                 ? { texto: "Em serviço · complemento recusado", classe: "os-stage-cancelada", dica: "O cliente recusou o orçamento atualizado. Revise a proposta antes de concluir." }
                 : { texto: "Serviço em andamento", classe: "os-stage-andamento", dica: "Orçamento aprovado. Registre o andamento e depois conclua o serviço." };
-        default: return { texto: "Aguardando aprovação", classe: "os-stage-pendente", dica: "Confira peças e serviços no orçamento e peça a autorização do cliente." };
+        default: return { texto: "Em andamento", classe: "os-stage-andamento", dica: "Ordem em aberto. Monte o orçamento e solicite a autorização do cliente antes de executar o serviço." };
     }
 }
 
@@ -89,7 +89,7 @@ function DetalhesOrdemServico({ ordem, cliente, veiculo, fotos, carregandoFotos,
 
                 <div className="os-details-summary" aria-label="Resumo do atendimento">
                     <div><span>Situação do serviço</span><strong className={`os-stage-badge ${situacao.classe}`}>{situacao.texto}</strong></div>
-                    <div><span>Orçamento</span><strong>{ordem.status_orcamento === "APROVADO" ? "Aprovado" : ordem.status_orcamento === "REPROVADO" ? "Reprovado" : "Aguardando cliente"}</strong></div>
+                    <div><span>Orçamento</span><strong>{ordem.status_orcamento === "APROVADO" ? "Aprovado" : ordem.status_orcamento === "REPROVADO" ? "Reprovado" : temItensOrcamento ? "Aguardando aprovação" : "Orçamento a montar"}</strong></div>
                     <div><span>Valor do orçamento</span><strong className="os-details-value">{valorOrcamento}</strong></div>
                 </div>
                 <div className="os-details-next" role="status"><i className="bi bi-info-circle" /><span>{situacao.dica}</span>{pendente && (temItensOrcamento ? <button type="button" className="btn btn-success btn-sm" disabled={gerandoLinkOrcamento} onClick={onSolicitarAprovacao}><i className="bi bi-whatsapp me-1" />{gerandoLinkOrcamento ? "Preparando..." : "Enviar orçamento no WhatsApp"}</button> : <button type="button" className="btn btn-primary btn-sm" onClick={() => onEditar("orcamento")}><i className="bi bi-plus-circle me-1" />Montar orçamento</button>)}{ordem.status === "EM_ANDAMENTO" && ordem.status_orcamento === "APROVADO" && <button type="button" className="btn btn-primary btn-sm" onClick={() => onEditar("conclusao")}>Concluir serviço <i className="bi bi-arrow-right" /></button>}{ordem.status === "EM_ANDAMENTO" && ordem.status_orcamento === "APROVADO" && <button type="button" className="btn btn-outline-warning btn-sm" onClick={() => onEditar("orcamento")}><i className="bi bi-plus-circle me-1" />Orçamento adicional</button>}{ordem.status === "CONCLUIDA" && <button type="button" className="btn btn-primary btn-sm" onClick={() => onEditar("conclusao")}>Registrar entrega <i className="bi bi-arrow-right" /></button>}</div>
