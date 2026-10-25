@@ -8,8 +8,10 @@ import { confirmarExclusao, avisarErroOperacao } from "../../services/confirmaca
 import DetalhesOrdemServico from "./DetalhesOrdemServico";
 import EditorOrcamento from "./EditorOrcamento";
 import PreviewFotosPendentes from "./PreviewFotosPendentes";
+import NotificacoesOrcamento from "../../components/NotificacoesOrcamento";
 import { formatarCampoDataHora, itensOrcamentoAlterados } from "./datasOs";
 import { formatarDataHoraOficina, formatarDataCurtaOficina } from "../../services/horarioOficina";
+import { mascaraCpfCnpj, mascaraTelefone, mascaraPlaca, COMBUSTIVEIS, somenteDigitos } from "../../services/mascarasCadastro";
 
 const FORM_INICIAL = {
     cliente_id: "",
@@ -68,9 +70,9 @@ function OrdensServico() {
     const [itemServicoForm, setItemServicoForm] = useState(SERVICO_INICIAL);
 
     const [mostrarNovoCliente, setMostrarNovoCliente] = useState(false);
-    const [novoCliente, setNovoCliente] = useState({ nome: "", cpf_cnpj: "", email: "", telefone: "" });
+    const [novoCliente, setNovoCliente] = useState({ nome: "", cpf_cnpj: "", email: "", telefone: "", endereco: "", sem_email: false });
     const [mostrarNovoVeiculo, setMostrarNovoVeiculo] = useState(false);
-    const [novoVeiculo, setNovoVeiculo] = useState({ placa: "", modelo: "", observacoes: "" });
+    const [novoVeiculo, setNovoVeiculo] = useState({ placa: "", marca: "", modelo: "", combustivel: "", observacoes: "" });
 
     const [fotosPendentes, setFotosPendentes] = useState([]);
     const [fotoInputKey, setFotoInputKey] = useState(Date.now());
@@ -167,8 +169,8 @@ function OrdensServico() {
         setOrdemEditando(null);
         setMostrarNovoCliente(false);
         setMostrarNovoVeiculo(false);
-        setNovoCliente({ nome: "", cpf_cnpj: "", email: "", telefone: "" });
-        setNovoVeiculo({ placa: "", modelo: "", observacoes: "" });
+        setNovoCliente({ nome: "", cpf_cnpj: "", email: "", telefone: "", endereco: "", sem_email: false });
+        setNovoVeiculo({ placa: "", marca: "", modelo: "", combustivel: "", observacoes: "" });
     }
 
     function abrirNova() {
@@ -309,6 +311,31 @@ function OrdensServico() {
         return { chave: "AGUARDANDO_APROVACAO", titulo: "Aguardando aprovação do orçamento", classe: "os-stage-pendente", grupo: "ATIVA" };
     }
 
+    function situacaoDaLista(ordem) {
+        if (ordem.status === "ENCERRADA") return { texto: "Entregue", icone: "bi-box-seam", classe: "os-stage-encerrada" };
+        if (ordem.status === "CANCELADA") return { texto: "Cancelada", icone: "bi-x-circle", classe: "os-stage-cancelada" };
+        if (ordem.status === "CONCLUIDA") return { texto: "Concluída", icone: "bi-check-circle", classe: "os-stage-concluida" };
+        if (ordem.status === "EM_ANDAMENTO") return { texto: "Em andamento", icone: "bi-tools", classe: "os-stage-andamento" };
+        return { texto: "Aguardando aprovação", icone: "bi-hourglass-split", classe: "os-stage-pendente" };
+    }
+
+    function detalheHorarioLista(ordem) {
+        // ENCERRADA não possui data de entrega própria no modelo: exibir apenas a
+        // conclusão real, nunca fazer parecer que o veículo foi entregue nesse instante.
+        if (["CONCLUIDA", "ENCERRADA"].includes(ordem.status) && ordem.data_conclusao) {
+            return `Finalizado em ${formatarDataHoraOficina(ordem.data_conclusao)}`;
+        }
+        if (ordem.status === "CANCELADA") return "Atendimento cancelado";
+        return ordem.data_criacao ? `Iniciado em ${formatarDataHoraOficina(ordem.data_criacao)}` : "Início não informado";
+    }
+
+    function situacaoOrcamentoLista(ordem) {
+        if (ordem.status_orcamento === "APROVADO") return { texto: "Orçamento aprovado", icone: "bi-check-circle", classe: "os-budget-state-approved" };
+        if (ordem.status_orcamento === "REPROVADO") return { texto: "Orçamento recusado", icone: "bi-x-circle", classe: "os-budget-state-rejected" };
+        if (ordem.status === "EM_ANDAMENTO") return { texto: "Novo orçamento pendente", icone: "bi-clock-history", classe: "os-budget-state-pending" };
+        return { texto: "Aguardando cliente", icone: "bi-clock-history", classe: "os-budget-state-pending" };
+    }
+
     function adicionarPeca() {
         const quantidade = Number(itemPecaForm.quantidade);
         const valor = Number(itemPecaForm.valor_unitario);
@@ -360,14 +387,14 @@ function OrdensServico() {
     async function cadastrarClienteRapido() {
         try {
             setSalvandoRapido(true); setErro("");
-            if (!novoCliente.nome.trim() || !novoCliente.cpf_cnpj.trim() || !novoCliente.email.trim() || !novoCliente.telefone.trim()) return setErro("Preencha todos os dados do novo cliente.");
+            if (!novoCliente.nome.trim() || ![11,14].includes(somenteDigitos(novoCliente.cpf_cnpj).length) || ![10,11].includes(somenteDigitos(novoCliente.telefone).length)) return setErro("Informe nome, CPF/CNPJ e telefone com DDD válidos.");
             const response = await api.post("/clientes", novoCliente);
             const cliente = response.data?.cliente;
             if (!cliente?.id) throw new Error("Cliente criado, mas a API não retornou o cadastro.");
             setClientes((atual) => [...atual, cliente]);
             setForm((atual) => ({ ...atual, cliente_id: String(cliente.id), veiculo_id: "" }));
             setMostrarNovoCliente(false);
-            setNovoCliente({ nome: "", cpf_cnpj: "", email: "", telefone: "" });
+            setNovoCliente({ nome: "", cpf_cnpj: "", email: "", telefone: "", endereco: "", sem_email: false });
             setSucesso("Cliente cadastrado dentro da OS. Agora cadastre ou selecione o veículo.");
         } catch (error) { setErro(error.response?.data?.mensagem || error.message || "Erro ao cadastrar cliente."); }
         finally { setSalvandoRapido(false); }
@@ -378,7 +405,7 @@ function OrdensServico() {
             setSalvandoRapido(true); setErro("");
             if (!form.cliente_id) return setErro("Selecione ou cadastre o cliente antes do veículo.");
             if (!novoVeiculo.placa.trim() || !novoVeiculo.modelo.trim()) return setErro("Placa e modelo são obrigatórios.");
-            const response = await api.post("/veiculos", { placa: novoVeiculo.placa.trim().toUpperCase(), modelo: novoVeiculo.modelo.trim(), observacoes: novoVeiculo.observacoes.trim() || null });
+            const response = await api.post("/veiculos", { ...novoVeiculo, placa: mascaraPlaca(novoVeiculo.placa) });
             const veiculo = response.data?.veiculo;
             if (!veiculo?.id) throw new Error("Veículo criado, mas a API não retornou o cadastro.");
             const vinculoResponse = await api.post("/veiculo-cliente", { cliente_id: Number(form.cliente_id), veiculo_id: Number(veiculo.id), data_inicio: new Date().toISOString().split("T")[0], data_fim: null });
@@ -386,7 +413,7 @@ function OrdensServico() {
             setVinculos((atual) => [...atual, { ...(vinculoResponse.data?.vinculo || {}), cliente_id: Number(form.cliente_id), veiculo_id: Number(veiculo.id), veiculo }]);
             setForm((atual) => ({ ...atual, veiculo_id: String(veiculo.id) }));
             setMostrarNovoVeiculo(false);
-            setNovoVeiculo({ placa: "", modelo: "", observacoes: "" });
+            setNovoVeiculo({ placa: "", marca: "", modelo: "", combustivel: "", observacoes: "" });
             setSucesso("Veículo cadastrado e selecionado na OS.");
         } catch (error) { setErro(error.response?.data?.mensagem || error.message || "Erro ao cadastrar veículo."); }
         finally { setSalvandoRapido(false); }
@@ -581,6 +608,11 @@ function OrdensServico() {
     }
 
     function definirStatus(novoStatus) {
+        if (novoStatus === "CONCLUIDA" && form.data_criacao > formatarCampoDataHora()) {
+            setErro("O início da OS está no futuro. Ajuste a data e hora na etapa Entrada antes de concluir.");
+            return;
+        }
+        setErro("");
         setForm((atual) => ({ ...atual, status: novoStatus,
             data_conclusao: novoStatus === "CONCLUIDA" && !atual.data_conclusao ? formatarCampoDataHora() : atual.data_conclusao,
             motivo_cancelamento: novoStatus === "CANCELADA" ? atual.motivo_cancelamento : "",
@@ -598,7 +630,16 @@ function OrdensServico() {
         if (enviarOrcamento && (itensPeca.length + itensServico.length) === 0) return setErro("Adicione pelo menos uma peça ou serviço antes de enviar o orçamento.");
         if (enviarOrcamento && !podeEnviarOrcamento) return setErro("Altere os itens do orçamento antes de solicitar nova aprovação.");
         if (form.status === "CONCLUIDA" && (ordemEditando?.status_orcamento !== "APROVADO" || orcamentoAlterado)) return setErro("Não é possível concluir: o orçamento atual precisa ser aprovado pelo cliente.");
-        if (form.data_conclusao && form.data_criacao && form.data_conclusao < form.data_criacao) return setErro("A data de conclusão não pode ser anterior ao início da OS.");
+        const agoraOficina = formatarCampoDataHora();
+        if (form.data_criacao > agoraOficina) return setErro("A data e hora de início estão no futuro. Corrija o início da OS antes de salvar ou concluir.");
+        if (["CONCLUIDA", "ENCERRADA"].includes(form.status) && form.data_conclusao && form.data_conclusao < form.data_criacao) {
+            setAbaEdicao("conclusao");
+            return setErro("A conclusão é anterior ao início da OS. Confira as duas datas e os horários na aba Entrada e na aba Conclusão.");
+        }
+        if (["CONCLUIDA", "ENCERRADA"].includes(form.status) && form.data_conclusao > agoraOficina) {
+            setAbaEdicao("conclusao");
+            return setErro("A data e hora de conclusão não podem estar no futuro. Confira o horário da oficina.");
+        }
         if (enviarOrcamento && !normalizarTelefoneWhatsApp(clientes.find(c => Number(c.id) === Number(form.cliente_id))?.telefone)) return setErro("Para enviar, informe um WhatsApp com DDD no cadastro do cliente.");
 
         // O navegador exige uma ação direta do usuário para abrir o WhatsApp.
@@ -701,17 +742,14 @@ function OrdensServico() {
             (ordem.solicitado || "").toLowerCase().includes(filtros.solicitado.toLowerCase());
     }), [ordens, clientes, veiculos, filtros, filtroRapido, buscaGeral]);
 
-    // Pendentes e OS em serviço primeiro, com ordenação configurável dentro de cada grupo.
+    // Ordenar pela data de início realmente exibida, sem reordenar implicitamente por status.
     const ordensOrdenadas = useMemo(() => [...ordensFiltradas].sort((a, b) => {
-        const ordemGrupo = { ATIVA: 0, CONCLUIDA: 1, FINALIZADA: 2 };
-        const grupoA = ordemGrupo[obterEtapa(a).grupo] ?? 3;
-        const grupoB = ordemGrupo[obterEtapa(b).grupo] ?? 3;
-        if (grupoA !== grupoB) return grupoA - grupoB;
-
-        if (ordenacaoLista === "MAIS_ANTIGAS") return Number(a.id) - Number(b.id);
         if (ordenacaoLista === "VALOR_MAIOR") return Number(b.valor_total || 0) - Number(a.valor_total || 0);
         if (ordenacaoLista === "VALOR_MENOR") return Number(a.valor_total || 0) - Number(b.valor_total || 0);
-        return Number(b.id) - Number(a.id);
+        // A ordenação corresponde à data de início mostrada na primeira coluna.
+        const inicioA = Date.parse(a.data_criacao || a.created_at || "") || 0;
+        const inicioB = Date.parse(b.data_criacao || b.created_at || "") || 0;
+        return ordenacaoLista === "MAIS_ANTIGAS" ? inicioA - inicioB || Number(a.id) - Number(b.id) : inicioB - inicioA || Number(b.id) - Number(a.id);
     }), [ordensFiltradas, ordenacaoLista]);
 
     function renderLista(lista, mensagemVazia) {
@@ -719,31 +757,24 @@ function OrdensServico() {
         const exibidas = lista.slice(0, limiteVisivel);
         const restantes = lista.length - exibidas.length;
         return <>
-            <div className="os-compact-header" aria-hidden="true">
-                <span>OS</span>
-                <span>Cliente e veículo</span>
-                <span>Solicitação</span>
-                <span>Situação</span>
-                <span>Valor</span>
-                <span className="os-compact-header-acoes">Ações</span>
+            <div className="os-compact-header os-ux-grid" aria-hidden="true">
+                <span>OS</span><span>Cliente e veículo</span><span>Solicitação</span>
+                <span>Situação do serviço</span><span>Status do orçamento</span>
+                <span>Valor</span><span className="os-compact-header-acoes">Ações</span>
             </div>
             <div className="os-compact-list" role="list" aria-label="Lista de ordens de serviço">
                 {exibidas.map((ordem) => {
                     const cliente = buscarCliente(ordem);
                     const veiculo = buscarVeiculo(ordem);
                     const etapa = obterEtapa(ordem);
+                    const situacao = situacaoDaLista(ordem);
+                    const orcamento = situacaoOrcamentoLista(ordem);
                     const editavel = !["ENCERRADA", "CANCELADA"].includes(ordem.status);
                     const temItensOrcamento = (ordem.pecas_os?.length || 0) + (ordem.servicos_os?.length || 0) > 0;
                     const emAndamentoAprovada = ordem.status === "EM_ANDAMENTO" && ordem.status_orcamento === "APROVADO";
-                    const nomeSituacao = etapa.chave === "AGUARDANDO_APROVACAO"
-                        ? ordem.status === "EM_ANDAMENTO" ? "Novo orçamento pendente" : "Aguardando aprovação"
-                        : etapa.chave === "REVISAR_ORCAMENTO" ? "Revisar orçamento"
-                        : etapa.chave === "ENCERRADA" ? "Encerrada / entregue"
-                        : etapa.chave === "CONCLUIDA" ? "Serviço concluído"
-                        : etapa.titulo;
                     let textoAcao = "Ver detalhes";
                     let iconeAcao = "bi-eye";
-                    let classeAcao = "btn-primary";
+                    let classeAcao = "btn-outline-primary";
                     let executarAcao = () => abrirVisualizar(ordem);
                     if (etapa.chave === "REVISAR_ORCAMENTO") {
                         textoAcao = "Revisar orçamento";
@@ -754,59 +785,44 @@ function OrdensServico() {
                         textoAcao = temItensOrcamento ? "Enviar orçamento" : "Montar orçamento";
                         iconeAcao = temItensOrcamento ? "bi-send" : "bi-plus-circle";
                         classeAcao = "btn-primary";
-                        executarAcao = temItensOrcamento
-                            ? () => solicitarAprovacaoWhatsApp(ordem)
-                            : () => { setRetornarParaVisualizacao(false); abrirEditar(ordem, "orcamento"); };
+                        executarAcao = temItensOrcamento ? () => solicitarAprovacaoWhatsApp(ordem) : () => { setRetornarParaVisualizacao(false); abrirEditar(ordem, "orcamento"); };
                     } else if (emAndamentoAprovada) {
                         textoAcao = "Continuar serviço";
                         iconeAcao = "bi-play-fill";
+                        classeAcao = "btn-primary";
                         executarAcao = () => { setRetornarParaVisualizacao(false); abrirEditar(ordem, "andamento"); };
-                    } else if (ordem.status === "CONCLUIDA") {
-                        textoAcao = "Registrar entrega";
-                        iconeAcao = "bi-truck";
-                        executarAcao = () => { setRetornarParaVisualizacao(false); abrirEditar(ordem, "conclusao"); };
                     }
                     const menuAberto = menuOsAberto === ordem.id;
-                    return <article role="listitem" className="os-compact-item" key={ordem.id} aria-label={`OS #${ordem.id} de ${cliente?.nome || "cliente não identificado"}`}>
+                    return <article role="listitem" className="os-compact-item os-ux-grid" key={ordem.id} aria-label={`OS #${ordem.id} de ${cliente?.nome || "cliente não identificado"}`}>
                         <div className="os-compact-oscol">
-                            <strong className="os-list-id">OS #{ordem.id}</strong>
+                            <button type="button" className="os-ux-os-link" onClick={() => abrirVisualizar(ordem)}>OS #{ordem.id}</button>
                             <span className="os-compact-date">{ordem.data_criacao ? formatarDataCurtaOficina(ordem.data_criacao) : "Sem data"}</span>
                         </div>
-
                         <div className="os-compact-clientecol">
-                            <div className="os-compact-info-line"><i className="bi bi-person-fill" aria-hidden="true" /> <strong className="os-compact-cliente" title={cliente?.nome || ""}>{cliente?.nome || "Cliente não encontrado"}</strong></div>
-                            <div className="os-compact-info-line os-compact-veiculo" title={`${veiculo?.modelo || "Veículo"} ${veiculo?.placa || ""}`}>
-                                <i className="bi bi-car-front-fill" aria-hidden="true" />
-                                <span>{veiculo?.modelo || "Veículo"}</span>
-                                {veiculo?.placa && <span className="os-placa-pill">{veiculo.placa}</span>}
-                            </div>
+                            <div className="os-compact-info-line"><i className="bi bi-person-fill" aria-hidden="true" /><strong className="os-compact-cliente" title={cliente?.nome || ""}>{cliente?.nome || "Cliente não encontrado"}</strong></div>
+                            <div className="os-compact-info-line os-compact-veiculo"><i className="bi bi-car-front-fill" aria-hidden="true" /><span title={veiculo?.modelo || "Veículo"}>{veiculo?.modelo || "Veículo"}</span>{veiculo?.placa && <span className="os-placa-pill">{veiculo.placa}</span>}</div>
                         </div>
-
                         <div className="os-compact-solicitacaocol">
-                            <div className="os-compact-info-line os-compact-solicitacao" title={ordem.solicitado || "Sem solicitação informada"}>
-                                <i className="bi bi-card-text" aria-hidden="true" />
-                                <span>{ordem.solicitado || "Sem solicitação informada"}</span>
-                            </div>
+                            <div className="os-compact-info-line os-compact-solicitacao" title={ordem.solicitado || "Sem solicitação informada"}><i className="bi bi-card-text" aria-hidden="true" /><span>{ordem.solicitado || "Sem solicitação informada"}</span></div>
                         </div>
-
-                        <div className="os-compact-situacao">
-                            <span className={`os-stage-badge ${etapa.classe}`}>{nomeSituacao}</span>
-                            <span className={classeOrcamento(ordem)}>{traduzirOrcamento(ordem)}</span>
+                        <div className="os-compact-situacao os-ux-servico">
+                            <span className={`os-stage-badge ${situacao.classe}`}><i className={`bi ${situacao.icone}`} aria-hidden="true" />{situacao.texto}</span>
+                            <span className="os-ux-subtexto" title={detalheHorarioLista(ordem)}><i className="bi bi-clock" aria-hidden="true" />{detalheHorarioLista(ordem)}</span>
                         </div>
-
-                        <div className="os-compact-valor">
-                            <span className="os-compact-label">Total</span>
-                            <strong>{moeda(ordem.valor_total)}</strong>
+                        <div className="os-ux-orcamento">
+                            <span className={`os-budget-state ${orcamento.classe}`}><i className={`bi ${orcamento.icone}`} aria-hidden="true" />{orcamento.texto}</span>
+                            <span className="os-ux-subtexto">{ordem.status_orcamento === "PENDENTE" ? "Aguardando aprovação" : ordem.status_orcamento === "APROVADO" ? "Autorizado pelo cliente" : ordem.status_orcamento === "REPROVADO" ? "Necessita revisão" : "Status do orçamento"}</span>
                         </div>
-
+                        <div className="os-compact-valor"><strong>{moeda(ordem.valor_total)}</strong></div>
                         <div className="os-compact-controles">
                             <button type="button" className={`btn ${classeAcao} os-compact-action`} disabled={gerandoLinkOrcamento && etapa.chave === "AGUARDANDO_APROVACAO" && temItensOrcamento} onClick={executarAcao}><i className={`bi ${iconeAcao}`} aria-hidden="true" />{textoAcao}</button>
                             <div className="os-compact-more">
-                                <button type="button" className="btn btn-outline-secondary os-compact-more-trigger" aria-expanded={menuAberto} aria-haspopup="true" aria-label={`Mais opções da OS #${ordem.id}`} title="Mais opções" onClick={() => setMenuOsAberto(menuAberto ? null : ordem.id)}><i className="bi bi-three-dots-vertical" aria-hidden="true" /></button>
+                                <button type="button" className="btn btn-outline-secondary os-compact-more-trigger" aria-expanded={menuAberto} aria-haspopup="true" aria-label={`Mais opções da OS #${ordem.id}`} onClick={() => setMenuOsAberto(menuAberto ? null : ordem.id)}><i className="bi bi-three-dots-vertical" aria-hidden="true" /></button>
                                 {menuAberto && <div className="os-compact-menu" role="group" aria-label={`Outras ações da OS #${ordem.id}`}>
                                     <button type="button" onClick={() => { setMenuOsAberto(null); abrirVisualizar(ordem); }}><i className="bi bi-eye" aria-hidden="true" /> Ver detalhes</button>
                                     {editavel && <button type="button" onClick={() => { setMenuOsAberto(null); setRetornarParaVisualizacao(false); abrirEditar(ordem, etapa.chave === "AGUARDANDO_APROVACAO" || etapa.chave === "REVISAR_ORCAMENTO" ? "orcamento" : "entrada"); }}><i className="bi bi-pencil-square" aria-hidden="true" /> Editar OS</button>}
                                     {emAndamentoAprovada && <button type="button" onClick={() => { setMenuOsAberto(null); setRetornarParaVisualizacao(false); abrirEditar(ordem, "orcamento"); }}><i className="bi bi-plus-circle" aria-hidden="true" /> Orçamento adicional</button>}
+                                    {ordem.status === "CONCLUIDA" && <button type="button" onClick={() => { setMenuOsAberto(null); setRetornarParaVisualizacao(false); abrirEditar(ordem, "conclusao"); }}><i className="bi bi-truck" aria-hidden="true" /> Registrar entrega</button>}
                                     {ordem.status === "CONCLUIDA" && <button type="button" onClick={() => { setMenuOsAberto(null); avisarConclusao(ordem); }}><i className="bi bi-whatsapp" aria-hidden="true" /> Avisar cliente</button>}
                                     {podeExcluir && ["PENDENTE", "ABERTA"].includes(ordem.status) && <button type="button" className="os-compact-delete" onClick={() => { setMenuOsAberto(null); deletarOrdem(ordem.id); }}><i className="bi bi-trash" aria-hidden="true" /> Excluir OS</button>}
                                 </div>}
@@ -823,7 +839,7 @@ function OrdensServico() {
         <div>
             <div className="page-title d-flex justify-content-between align-items-center">
                 <div><h1>Ordens de Serviço</h1><p>Acompanhe claramente orçamento, execução, conclusão e histórico de cada atendimento.</p></div>
-                <button className="btn btn-primary" onClick={abrirNova}><i className="bi bi-plus-lg me-2"></i>Nova ordem</button>
+                <div className="meceasy-cabecalho-acoes"><NotificacoesOrcamento /><button className="btn btn-primary" onClick={abrirNova}><i className="bi bi-plus-lg me-2"></i>Nova ordem</button></div>
             </div>
             {erro && !modalAberto && !modalVisualizar && <div className="alert alert-danger" role="alert">{erro}</div>}
             {linkWhatsAppManual && !modalVisualizar && <div className="alert alert-info" role="status"><button type="button" onClick={() => window.open(linkWhatsAppManual, "meceasy_whatsapp")} className="btn btn-sm btn-success"><i className="bi bi-whatsapp me-1"></i>Abrir WhatsApp</button></div>}
@@ -831,12 +847,16 @@ function OrdensServico() {
 
             <div className="os-list-overview" role="group" aria-label="Filtrar por situação da ordem">
                 {[
-                    { id: "TODAS", titulo: "Todas", icone: "bi-list-ul" },
-                    { id: "ANDAMENTO", titulo: "Em andamento", icone: "bi-tools" },
-                    { id: "AGUARDANDO", titulo: "Aguardando aprovação", icone: "bi-hourglass-split" },
-                    { id: "CONCLUIDAS", titulo: "Concluídas", icone: "bi-check-circle" },
-                    { id: "FINALIZADAS", titulo: "Entregues / canceladas", icone: "bi-archive" },
-                ].map((f) => <button type="button" key={f.id} className={`os-list-counter ${filtroRapido === f.id ? "ativo" : ""}`} aria-pressed={filtroRapido === f.id} onClick={() => { setFiltroRapido(f.id); setFiltros((atual) => ({ ...atual, etapa: "" })); }}><span><i className={`bi ${f.icone}`} /> {f.titulo}</span><strong>{resumoLista[f.id]}</strong></button>)}
+                    { id: "TODAS", titulo: "Todas", icone: "bi-list-ul", descricao: "Total de ordens de serviço" },
+                    { id: "ANDAMENTO", titulo: "Em andamento", icone: "bi-tools", descricao: "Todas as OS abertas" },
+                    { id: "AGUARDANDO", titulo: "Aguardando aprovação", icone: "bi-hourglass-split", descricao: "Orçamentos pendentes" },
+                    { id: "CONCLUIDAS", titulo: "Concluídas", icone: "bi-check-circle", descricao: "Serviços finalizados" },
+                    { id: "FINALIZADAS", titulo: "Entregues / canceladas", icone: "bi-archive", descricao: "Atendimentos encerrados" },
+                ].map((f) => <button type="button" key={f.id} className={`os-list-counter ${filtroRapido === f.id ? "ativo" : ""}`} aria-pressed={filtroRapido === f.id} onClick={() => { setFiltroRapido(f.id); setFiltros((atual) => ({ ...atual, etapa: "" })); }}>
+                    <span className="os-list-counter-title"><i className={`bi ${f.icone}`} aria-hidden="true" /><span>{f.titulo}</span></span>
+                    <strong>{resumoLista[f.id]}</strong>
+                    <small>{f.descricao}</small>
+                </button>)}
             </div>
 
             <div className="metric-card os-list-panel">
@@ -859,21 +879,19 @@ function OrdensServico() {
                             <button type="button" className="btn btn-outline-primary btn-sm" onClick={carregarDados} disabled={carregando}><i className="bi bi-arrow-clockwise me-1" />{carregando ? "Atualizando..." : "Atualizar"}</button>
                         </div>
                     </details>
+                    <label className="os-list-sort">
+                        <span><i className="bi bi-arrow-down-up" aria-hidden="true" /> Ordenar por:</span>
+                        <select className="form-select" value={ordenacaoLista} onChange={(e) => setOrdenacaoLista(e.target.value)} aria-label="Ordenação da lista de ordens de serviço">
+                            <option value="MAIS_RECENTES">Mais recentes</option><option value="MAIS_ANTIGAS">Mais antigas</option>
+                            <option value="VALOR_MAIOR">Maior valor</option><option value="VALOR_MENOR">Menor valor</option>
+                        </select>
+                    </label>
                 </div>
+            </div>
 
+            <div className="metric-card os-list-panel os-ux-results">
                 <div className="os-list-meta">
                     <div className="os-list-meta-count">{ordensFiltradas.length} {ordensFiltradas.length === 1 ? "ordem de serviço" : "ordens de serviço"}</div>
-                    <div className="os-list-meta-actions">
-                        <label className="os-list-sort">
-                            <span>Ordenar por:</span>
-                            <select className="form-select form-select-sm" value={ordenacaoLista} onChange={(e) => setOrdenacaoLista(e.target.value)} aria-label="Ordenação da lista de ordens de serviço">
-                                <option value="MAIS_RECENTES">Mais recentes</option>
-                                <option value="MAIS_ANTIGAS">Mais antigas</option>
-                                <option value="VALOR_MAIOR">Maior valor</option>
-                                <option value="VALOR_MENOR">Menor valor</option>
-                            </select>
-                        </label>
-                    </div>
                 </div>
 
                 {carregando ? <p className="text-muted mt-4">Carregando ordens...</p> : renderLista(ordensOrdenadas, "Nenhuma OS encontrada com estes filtros.")}
@@ -928,11 +946,11 @@ function OrdensServico() {
                                 <div className="input-action-row"><select name="veiculo_id" className="form-select" value={form.veiculo_id} onChange={handleChange} disabled={!form.cliente_id}><option value="">{form.cliente_id ? "Selecione um veículo" : "Selecione o cliente primeiro"}</option>{veiculosDoClienteSelecionado().map((v) => <option key={v.id} value={v.id}>{v.placa} - {v.modelo}</option>)}</select><button type="button" className="btn btn-outline-primary" disabled={!form.cliente_id} onClick={() => setMostrarNovoVeiculo(!mostrarNovoVeiculo)}><i className="bi bi-car-front"></i>Novo</button></div>
                             </div>
 
-                            {mostrarNovoCliente && <div className="col-12"><div className="quick-create-panel"><div className="quick-create-header"><strong>Cadastrar cliente sem sair da OS</strong><span>Ao salvar, o cliente já fica selecionado.</span></div><div className="row g-2"><div className="col-md-3"><input className="form-control" placeholder="Nome" value={novoCliente.nome} onChange={(e) => setNovoCliente({ ...novoCliente, nome: e.target.value })} /></div><div className="col-md-3"><input className="form-control" placeholder="CPF/CNPJ" value={novoCliente.cpf_cnpj} onChange={(e) => setNovoCliente({ ...novoCliente, cpf_cnpj: e.target.value })} /></div><div className="col-md-3"><input className="form-control" placeholder="Telefone" value={novoCliente.telefone} onChange={(e) => setNovoCliente({ ...novoCliente, telefone: e.target.value })} /></div><div className="col-md-3"><input type="email" className="form-control" placeholder="E-mail" value={novoCliente.email} onChange={(e) => setNovoCliente({ ...novoCliente, email: e.target.value })} /></div><div className="col-12 text-end"><button type="button" className="btn btn-primary btn-sm" onClick={cadastrarClienteRapido} disabled={salvandoRapido}>Salvar novo cliente</button></div></div></div></div>}
-                            {mostrarNovoVeiculo && form.cliente_id && <div className="col-12"><div className="quick-create-panel"><div className="quick-create-header"><strong>Cadastrar veículo para o cliente selecionado</strong><span>O vínculo é criado automaticamente.</span></div><div className="row g-2"><div className="col-md-3"><input className="form-control" placeholder="Placa" value={novoVeiculo.placa} onChange={(e) => setNovoVeiculo({ ...novoVeiculo, placa: e.target.value })} /></div><div className="col-md-4"><input className="form-control" placeholder="Modelo" value={novoVeiculo.modelo} onChange={(e) => setNovoVeiculo({ ...novoVeiculo, modelo: e.target.value })} /></div><div className="col-md-5"><input className="form-control" placeholder="Observações do veículo" value={novoVeiculo.observacoes} onChange={(e) => setNovoVeiculo({ ...novoVeiculo, observacoes: e.target.value })} /></div><div className="col-12 text-end"><button type="button" className="btn btn-primary btn-sm" onClick={cadastrarVeiculoRapido} disabled={salvandoRapido}>Salvar novo veículo</button></div></div></div></div>}
+                            {mostrarNovoCliente && <div className="col-12"><div className="quick-create-panel"><div className="quick-create-header"><strong>Cadastrar cliente sem sair da OS</strong><span>Ao salvar, o cliente já fica selecionado.</span></div><div className="row g-2"><div className="col-md-3"><input className="form-control" placeholder="Nome" value={novoCliente.nome} onChange={(e) => setNovoCliente({ ...novoCliente, nome: e.target.value })} /></div><div className="col-md-3"><input className="form-control" placeholder="CPF/CNPJ" value={novoCliente.cpf_cnpj} onChange={(e) => setNovoCliente({ ...novoCliente, cpf_cnpj: mascaraCpfCnpj(e.target.value) })} /></div><div className="col-md-3"><input className="form-control" placeholder="Telefone" value={novoCliente.telefone} onChange={(e) => setNovoCliente({ ...novoCliente, telefone: mascaraTelefone(e.target.value) })} /></div><div className="col-md-3"><input type="email" className="form-control" placeholder="E-mail (opcional)" disabled={novoCliente.sem_email} value={novoCliente.email} onChange={(e) => setNovoCliente({ ...novoCliente, email: e.target.value })} /></div><div className="col-md-8"><input type="text" className="form-control" placeholder="Endereço (opcional)" maxLength={255} value={novoCliente.endereco} onChange={(e) => setNovoCliente({ ...novoCliente, endereco: e.target.value })}/></div><div className="col-md-4 d-flex align-items-center"><label className="d-flex gap-2 align-items-center"><input type="checkbox" checked={novoCliente.sem_email} onChange={e => setNovoCliente({ ...novoCliente, sem_email: e.target.checked, email: e.target.checked ? '' : novoCliente.email })}/>Cliente sem e-mail</label></div><div className="col-12 text-end"><button type="button" className="btn btn-primary btn-sm" onClick={cadastrarClienteRapido} disabled={salvandoRapido}>Salvar novo cliente</button></div></div></div></div>}
+                            {mostrarNovoVeiculo && form.cliente_id && <div className="col-12"><div className="quick-create-panel"><div className="quick-create-header"><strong>Cadastrar veículo para o cliente selecionado</strong><span>O vínculo é criado automaticamente.</span></div><div className="row g-2"><div className="col-md-3"><input className="form-control" placeholder="Placa" value={novoVeiculo.placa} onChange={(e) => setNovoVeiculo({ ...novoVeiculo, placa: mascaraPlaca(e.target.value) })} /></div><div className="col-md-3"><input className="form-control" placeholder="Marca" value={novoVeiculo.marca} onChange={(e) => setNovoVeiculo({ ...novoVeiculo, marca: e.target.value })} /></div><div className="col-md-3"><input className="form-control" placeholder="Modelo" value={novoVeiculo.modelo} onChange={(e) => setNovoVeiculo({ ...novoVeiculo, modelo: e.target.value })} /></div><div className="col-md-3"><select className="form-select" aria-label="Combustível" value={novoVeiculo.combustivel} onChange={(e) => setNovoVeiculo({ ...novoVeiculo, combustivel: e.target.value })}><option value="">Combustível</option>{COMBUSTIVEIS.map(([id, nome]) => <option key={id} value={id}>{nome}</option>)}</select></div><div className="col-12"><input className="form-control" placeholder="Observações do veículo" value={novoVeiculo.observacoes} onChange={(e) => setNovoVeiculo({ ...novoVeiculo, observacoes: e.target.value })} /></div><div className="col-12 text-end"><button type="button" className="btn btn-primary btn-sm" onClick={cadastrarVeiculoRapido} disabled={salvandoRapido}>Salvar novo veículo</button></div></div></div></div>}
 
                             <div className="col-12"><div className="os-subsection-title"><div><h6>Chegada do veículo</h6><p>Registre o motivo que o cliente informou e, se desejar, as fotos da vistoria.</p></div></div></div>
-                            <div className="col-md-6"><label className="form-label" htmlFor="os-data-inicio">Data e hora de início *</label><input id="os-data-inicio" name="data_criacao" type="datetime-local" className="form-control" value={form.data_criacao} onChange={handleChange} required /><div className="form-text">Pode informar uma data anterior se a OS for cadastrada depois do atendimento.</div></div>
+                            <div className="col-md-6"><label className="form-label" htmlFor="os-data-inicio">Data e hora de início *</label><input id="os-data-inicio" name="data_criacao" type="datetime-local" className="form-control" value={form.data_criacao} onChange={handleChange} required /><div className="form-text">Horário da oficina (Brasília). Pode ser anterior, mas não futuro. Na conclusão, o horário final deve ser igual ou posterior ao início.</div></div>
             <div className="col-12"><label className="form-label">Solicitação do cliente *</label><textarea name="solicitado" className="form-control" rows="3" value={form.solicitado} onChange={handleChange} placeholder="O que o cliente relatou sobre o veículo?" /></div>
 
                             <div className="col-12"><hr /><div className="os-subsection-title"><div><h6>Vistoria de chegada</h6><p>Etapa opcional: tire fotos assim que o veículo chegar, antes de iniciar o serviço. As imagens ajudam a documentar riscos e avarias que já existiam.</p></div></div></div>
