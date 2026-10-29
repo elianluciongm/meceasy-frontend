@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { formatarHorarioLog } from "../../services/horarioLog";
 import { formatarDataHoraOficina } from "../../services/horarioOficina";
+import { mostrarQuantidade } from "../../services/quantidades";
 
 const ABAS = [
     { id: "resumo", titulo: "Entrada e vistoria", icone: "bi-car-front" },
@@ -122,7 +123,7 @@ function DetalhesOrdemServico({ ordem, cliente, veiculo, fotos, carregandoFotos,
                         <div className="os-details-section-title"><div><h6>Peças e serviços orçados</h6><p>Confira os itens e o valor antes de solicitar a autorização.</p></div>{editavel && ordem.status !== "CONCLUIDA" && <button type="button" className="btn btn-outline-primary" onClick={() => onEditar("orcamento")}>{ordem.status_orcamento === "APROVADO" ? "Criar nova versão do orçamento" : "Editar itens"}</button>}</div>
                         <div className="os-details-quote-list">
                             <h6>Peças <span>{pecas.length}</span></h6>
-                            {!pecas.length ? <p className="text-muted">Nenhuma peça adicionada.</p> : pecas.map((item) => <div className="os-details-item" key={`p-${item.id}`}><span><strong>{descricaoPeca(item)}</strong><small>{item.quantidade} × {moeda(item.valor_unitario)}{item.peca?.nome?.startsWith("[Compra direta] ") ? " • Compra direta" : ""}</small></span><strong>{moeda(Number(item.quantidade) * Number(item.valor_unitario))}</strong></div>)}
+                            {!pecas.length ? <p className="text-muted">Nenhuma peça adicionada.</p> : pecas.map((item) => <div className="os-details-item" key={`p-${item.id}`}><span><strong>{descricaoPeca(item)}</strong><small>{mostrarQuantidade(item.quantidade)} × {moeda(item.valor_unitario)}{item.peca?.nome?.startsWith("[Compra direta] ") ? " • Compra direta" : ""}</small></span><strong>{moeda(Number(item.quantidade) * Number(item.valor_unitario))}</strong></div>)}
                             <h6>Serviços <span>{servicos.length}</span></h6>
                             {!servicos.length ? <p className="text-muted">Nenhum serviço adicionado.</p> : servicos.map((item) => <div className="os-details-item" key={`s-${item.id}`}><span><strong>{descricaoServico(item)}</strong><small>{item.servico?.descricao?.startsWith("[Avulso] ") ? "Serviço avulso" : "Serviço do catálogo"}</small></span><strong>{moeda(item.valor_servico)}</strong></div>)}
                         </div>

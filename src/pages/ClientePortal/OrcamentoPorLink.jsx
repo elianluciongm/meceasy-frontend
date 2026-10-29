@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import axios from "axios";
 import logo from "../../assets/logo.png";
+import { mostrarQuantidade } from "../../services/quantidades";
 
 // Sem interceptadores de login: a página é acessível até em celulares sem conta.
 const publica = axios.create({ baseURL: "https://api.meceasy.com.br", timeout: 15000 });
@@ -55,7 +56,7 @@ export default function OrcamentoPorLink() {
                 {orcamento && <>
                     <p className="orcamento-publico-numero">Ordem de serviço <strong>#{orcamento.os}</strong></p>
                     <section aria-label="Peças do orçamento"><h2>Peças</h2>
-                        {orcamento.pecas.length ? orcamento.pecas.map((item, i) => <div className="orcamento-publico-item" key={`p-${i}`}><span><strong>{item.descricao}</strong><small>{item.quantidade} × {moeda(item.valor_unitario)}</small></span><strong>{moeda(item.subtotal)}</strong></div>) : <p className="orcamento-publico-vazio">Nenhuma peça prevista.</p>}
+                        {orcamento.pecas.length ? orcamento.pecas.map((item, i) => <div className="orcamento-publico-item" key={`p-${i}`}><span><strong>{item.descricao}</strong><small>{mostrarQuantidade(item.quantidade)} × {moeda(item.valor_unitario)}</small></span><strong>{moeda(item.subtotal)}</strong></div>) : <p className="orcamento-publico-vazio">Nenhuma peça prevista.</p>}
                     </section>
                     <section aria-label="Mão de obra"><h2>Mão de obra e serviços</h2>
                         {orcamento.servicos.length ? orcamento.servicos.map((item, i) => <div className="orcamento-publico-item" key={`s-${i}`}><strong>{item.descricao}</strong><strong>{moeda(item.valor)}</strong></div>) : <p className="orcamento-publico-vazio">Nenhum serviço cobrado.</p>}

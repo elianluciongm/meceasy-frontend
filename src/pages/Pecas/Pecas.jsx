@@ -58,7 +58,7 @@ function Pecas() {
 
     function abrirEditar(peca) {
         setPecaEditando(peca);
-        setForm({ nome: peca.nome || "", quantidade: peca.quantidade ?? "" });
+        setForm({ nome: peca.nome || "", quantidade: peca.quantidade == null ? "" : mostrarQuantidade(peca.quantidade) });
         setErro("");
         setModalAberto(true);
     }
@@ -102,7 +102,7 @@ function Pecas() {
             setSucesso("");
             await avisarErroOperacao({
                 titulo: "Peça com estoque",
-                mensagem: `A peça “${peca.nome}” ainda tem ${peca.quantidade} unidade(s) no estoque. Registre a saída de todas as unidades antes de excluir.`,
+                mensagem: `A peça “${peca.nome}” ainda tem ${mostrarQuantidade(peca.quantidade)} unidade(s) no estoque. Registre a saída de todas as unidades antes de excluir.`,
             });
             return;
         }
@@ -238,7 +238,7 @@ function Pecas() {
             )}
 
             {modalMovimento && (
-                <div className="modal-overlay"><div className="modal-box"><div className="modal-header-custom"><div><h5>Movimentar estoque</h5><p>{pecaMovimento?.nome} — estoque atual: {pecaMovimento?.quantidade}</p></div><button className="modal-close" onClick={() => { setModalMovimento(false); setErro(""); }}><i className="bi bi-x-lg"></i></button></div>{erro && <div className="alert alert-danger">{erro}</div>}<form onSubmit={salvarMovimentacao}><div className="row g-3 modal-form-area"><div className="col-md-6"><label className="form-label">Tipo</label><select className="form-select" value={movimento.tipo} onChange={(e) => setMovimento({ ...movimento, tipo: e.target.value })}><option value="ENTRADA">Entrada</option><option value="SAIDA">Saída</option></select></div><div className="col-md-6"><label className="form-label">Quantidade</label><input type="text" inputMode="decimal" className="form-control" placeholder="Ex.: 0,5" value={movimento.quantidade} onChange={(e) => setMovimento({ ...movimento, quantidade: e.target.value })} /></div></div><div className="modal-actions"><button type="button" className="btn btn-outline-secondary" onClick={() => setModalMovimento(false)}>Cancelar</button><button className="btn btn-primary" disabled={salvando}>Registrar</button></div></form></div></div>
+                <div className="modal-overlay"><div className="modal-box"><div className="modal-header-custom"><div><h5>Movimentar estoque</h5><p>{pecaMovimento?.nome} — estoque atual: {pecaMovimento ? mostrarQuantidade(pecaMovimento.quantidade) : "-"}</p></div><button className="modal-close" onClick={() => { setModalMovimento(false); setErro(""); }}><i className="bi bi-x-lg"></i></button></div>{erro && <div className="alert alert-danger">{erro}</div>}<form onSubmit={salvarMovimentacao}><div className="row g-3 modal-form-area"><div className="col-md-6"><label className="form-label">Tipo</label><select className="form-select" value={movimento.tipo} onChange={(e) => setMovimento({ ...movimento, tipo: e.target.value })}><option value="ENTRADA">Entrada</option><option value="SAIDA">Saída</option></select></div><div className="col-md-6"><label className="form-label">Quantidade</label><input type="text" inputMode="decimal" className="form-control" placeholder="Ex.: 0,5" value={movimento.quantidade} onChange={(e) => setMovimento({ ...movimento, quantidade: e.target.value })} /></div></div><div className="modal-actions"><button type="button" className="btn btn-outline-secondary" onClick={() => setModalMovimento(false)}>Cancelar</button><button className="btn btn-primary" disabled={salvando}>Registrar</button></div></form></div></div>
             )}
 
             {modalHistorico && (

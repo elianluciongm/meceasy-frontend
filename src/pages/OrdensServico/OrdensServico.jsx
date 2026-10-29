@@ -8,7 +8,7 @@ import { confirmarExclusao, avisarErroOperacao } from "../../services/confirmaca
 import DetalhesOrdemServico from "./DetalhesOrdemServico";
 import EditorOrcamento from "./EditorOrcamento";
 import PreviewFotosPendentes from "./PreviewFotosPendentes";
-import { lerQuantidade } from "../../services/quantidades";
+import { lerQuantidade, mostrarQuantidade } from "../../services/quantidades";
 import NotificacoesOrcamento from "../../components/NotificacoesOrcamento";
 import { formatarCampoDataHora, itensOrcamentoAlterados } from "./datasOs";
 import { formatarDataHoraOficina, formatarDataCurtaOficina } from "../../services/horarioOficina";
@@ -365,7 +365,7 @@ function OrdensServico() {
             const peca = pecas.find((p) => Number(p.id) === pecaId);
             if (!peca) return setErro("Selecione uma peça do estoque.");
             if (itensPeca.some((i) => !i.manual && Number(i.peca_id) === pecaId)) return setErro("Esta peça já foi adicionada à OS.");
-            if (quantidade > Number(peca.quantidade)) return setErro(`Estoque insuficiente. Disponível: ${peca.quantidade}.`);
+            if (quantidade > Number(peca.quantidade)) return setErro(`Estoque insuficiente. Disponível: ${mostrarQuantidade(peca.quantidade)}.`);
             setItensPeca((atual) => [...atual, { manual: false, peca_id: pecaId, descricao_manual: "", quantidade, valor_unitario: valor, peca }]);
         }
         setItemPecaForm(PECA_INICIAL);

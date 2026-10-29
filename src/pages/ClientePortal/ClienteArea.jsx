@@ -11,6 +11,7 @@ import {
     precisaAprovar, temOrcamento,
 } from "./clienteHistorico";
 import logo from "../../assets/logo.png";
+import { mostrarQuantidade } from "../../services/quantidades";
 
 function moeda(valor) {
     return Number(valor || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -36,7 +37,7 @@ function TabelaOrcamento({ ordem }) {
         <div className="cliente-resumo-itens">
             {pecas.map((item) => (
                 <div className="cliente-resumo-item" key={`p-${item.id}`}>
-                    <div><strong>{item.peca?.nome || "Peça"}</strong><small>Peça · {item.quantidade} × {moeda(item.valor_unitario)}</small></div>
+                    <div><strong>{item.peca?.nome || "Peça"}</strong><small>Peça · {mostrarQuantidade(item.quantidade)} × {moeda(item.valor_unitario)}</small></div>
                     <strong>{moeda(Number(item.quantidade) * Number(item.valor_unitario))}</strong>
                 </div>
             ))}
