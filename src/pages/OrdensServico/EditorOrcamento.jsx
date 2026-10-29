@@ -54,7 +54,7 @@ export default function EditorOrcamento({
                         className="os-peca-combobox"
                         options={opcoesPecas}
                         value={pecaSelecionada}
-                        onChange={opcao => setItemPecaForm(atual => ({ ...atual, peca_id: opcao?.value || "" }))}
+                        onChange={opcao => setItemPecaForm(atual => ({ ...atual, peca_id: opcao?.value || "", valor_unitario: itensPeca.find(item => !item.manual && String(item.peca_id) === opcao?.value)?.valor_unitario ?? "" }))}
                         isSearchable
                         isClearable
                         openMenuOnFocus
@@ -70,6 +70,7 @@ export default function EditorOrcamento({
                 <div><label className="form-label">Valor unitário (R$)</label><input type="number" min="0" step="0.01" className="form-control" placeholder="0,00" value={itemPecaForm.valor_unitario} onChange={e => setItemPecaForm({ ...itemPecaForm, valor_unitario: e.target.value })} /></div>
                 <button type="button" className="btn btn-outline-primary os-budget-add" onClick={adicionarPeca}><i className="bi bi-plus-lg" /> Adicionar peça</button>
             </div>
+            <p className="os-budget-helper">Selecionar novamente uma peça já adicionada soma a nova quantidade à mesma linha.</p>
             {!itensPeca.length ? <p className="os-budget-empty">Nenhuma peça adicionada.</p> : <div className="os-budget-list">{itensPeca.map((item, index) => <div className="os-budget-line" key={item.id || `p-${index}`}><div><strong>{textoPeca(item)}</strong><small>{mostrarQuantidade(item.quantidade)} × {moeda(item.valor_unitario)}</small></div><strong>{moeda(Number(item.quantidade) * Number(item.valor_unitario))}</strong><button type="button" className="btn btn-outline-danger btn-sm" aria-label={`Remover ${textoPeca(item)}`} onClick={() => setItensPeca(lista => lista.filter((_, i) => i !== index))}><i className="bi bi-trash" /></button></div>)}</div>}
         </section>
         <section className="os-budget-section">

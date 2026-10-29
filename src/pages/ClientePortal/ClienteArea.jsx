@@ -30,6 +30,11 @@ function Situacao({ ordem }) {
     return <span className={`cliente-badge cliente-badge-${estilo}`}>{precisaAprovar(ordem) ? "Aguardando sua aprovação" : ordem.status === "EM_ANDAMENTO" && ordem.status_orcamento === "REPROVADO" ? "Orçamento adicional recusado" : statusTexto[ordem.status] || ordem.status || "Em atendimento"}</span>;
 }
 
+// Os marcadores internos identificam itens avulsos para a oficina, não para o cliente.
+function nomeParaCliente(nome) {
+    return String(nome || "").replace(/^\[(?:Compra direta|Avulso)\]\s*/i, "");
+}
+
 function TabelaOrcamento({ ordem }) {
     const pecas = ordem.pecas_os || [];
     const servicos = ordem.servicos_os || [];
@@ -37,13 +42,13 @@ function TabelaOrcamento({ ordem }) {
         <div className="cliente-resumo-itens">
             {pecas.map((item) => (
                 <div className="cliente-resumo-item" key={`p-${item.id}`}>
-                    <div><strong>{item.peca?.nome || "Peça"}</strong><small>Peça · {mostrarQuantidade(item.quantidade)} × {moeda(item.valor_unitario)}</small></div>
+                    <div><strong>{nomeParaCliente(item.peca?.nome) || "Peça"}</strong><small>Peça · {mostrarQuantidade(item.quantidade)} × {moeda(item.valor_unitario)}</small></div>
                     <strong>{moeda(Number(item.quantidade) * Number(item.valor_unitario))}</strong>
                 </div>
             ))}
             {servicos.map((item) => (
                 <div className="cliente-resumo-item" key={`s-${item.id}`}>
-                    <div><strong>{item.servico?.descricao || "Mão de obra"}</strong><small>Serviço / mão de obra</small></div>
+                    <div><strong>{nomeParaCliente(item.servico?.descricao) || "Mão de obra"}</strong><small>Serviço / mão de obra</small></div>
                     <strong>{moeda(item.valor_servico)}</strong>
                 </div>
             ))}

@@ -9,6 +9,7 @@ import DetalhesOrdemServico from "./DetalhesOrdemServico";
 import EditorOrcamento from "./EditorOrcamento";
 import PreviewFotosPendentes from "./PreviewFotosPendentes";
 import { lerQuantidade, mostrarQuantidade } from "../../services/quantidades";
+import { incluirPecaNoOrcamento } from "./pecasOrcamento";
 import NotificacoesOrcamento from "../../components/NotificacoesOrcamento";
 import { formatarCampoDataHora, itensOrcamentoAlterados } from "./datasOs";
 import { formatarDataHoraOficina, formatarDataCurtaOficina } from "../../services/horarioOficina";
@@ -350,26 +351,33 @@ function OrdensServico() {
     }
 
     function adicionarPeca() {
-        const quantidade = lerQuantidade(itemPecaForm.quantidade);
-        const valor = Number(itemPecaForm.valor_unitario);
-        if (!Number.isFinite(quantidade)) return setErro("Informe uma quantidade maior que zero, com até 3 casas decimais (ex.: 3,5).");
-        if (!Number.isFinite(valor) || valor < 0) return setErro("Informe um valor unitário válido.");
+        const manual = itemPecaForm.tipo === "MANUAL";
+        const descricao = String(itemPecaForm.descricao_manual || "").trim();
+        const pecaId = Number(itemPecaForm.peca_id);
+        const peca = pecas.find(p => Number(p.id) === pecaId);
+        if (manual && !descricao) return setErro("Descreva a peça comprada/adicionada manualmente.");
+        if (!manual && !peca) return setErro("Selecione uma peça do estoque.");
 
-        if (itemPecaForm.tipo === "MANUAL") {
-            const descricao = itemPecaForm.descricao_manual.trim();
-            if (!descricao) return setErro("Descreva a peça comprada/adicionada manualmente.");
-            if (itensPeca.some((i) => i.manual && (i.descricao_manual || "").toLowerCase() === descricao.toLowerCase())) return setErro("Esta peça manual já foi adicionada à OS.");
-            setItensPeca((atual) => [...atual, { manual: true, peca_id: null, descricao_manual: descricao, quantidade, valor_unitario: valor }]);
-        } else {
-            const pecaId = Number(itemPecaForm.peca_id);
-            const peca = pecas.find((p) => Number(p.id) === pecaId);
-            if (!peca) return setErro("Selecione uma peça do estoque.");
-            if (itensPeca.some((i) => !i.manual && Number(i.peca_id) === pecaId)) return setErro("Esta peça já foi adicionada à OS.");
-            if (quantidade > Number(peca.quantidade)) return setErro(`Estoque insuficiente. Disponível: ${mostrarQuantidade(peca.quantidade)}.`);
-            setItensPeca((atual) => [...atual, { manual: false, peca_id: pecaId, descricao_manual: "", quantidade, valor_unitario: valor, peca }]);
-        }
+        // O estoque listado já teve as quantidades persistidas desta OS abatidas.
+        // Repor virtualmente a reserva anterior impede rejeitar uma soma válida.
+        const reservadaNestaOs = manual ? 0 : (ordemEditando?.pecas_os || [])
+            .filter(item => Number(item.peca_id) === pecaId)
+            .reduce((total, item) => total + Number(item.quantidade), 0);
+        const resultado = incluirPecaNoOrcamento({
+            itens: itensPeca,
+            novaPeca: {
+                manual, peca_id: manual ? null : pecaId, descricao_manual: manual ? descricao : "",
+                quantidade: itemPecaForm.quantidade, valor_unitario: itemPecaForm.valor_unitario,
+                ...(manual ? {} : { peca }),
+            },
+            estoqueDisponivel: manual ? null : peca.quantidade,
+            quantidadeJaReservada: reservadaNestaOs,
+        });
+        if (resultado.erro) return setErro(resultado.erro);
+        setItensPeca(resultado.itens);
         setItemPecaForm(PECA_INICIAL);
         setErro("");
+        setSucesso(resultado.somado ? `Quantidade somada à peça: ${mostrarQuantidade(resultado.quantidadeTotal)} no total.` : "");
     }
 
     function adicionarServico() {
@@ -1005,7 +1013,7 @@ function OrdensServico() {
                             {ordemEditando && <div className="col-12">{carregandoFotos ? <p>Carregando fotos...</p> : fotosVistoria.length === 0 ? <p className="text-muted small">Nenhuma foto cadastrada.</p> : <div className="os-vistoria-preview-grid">{fotosVistoria.map((foto) => <div className="os-vistoria-preview-card" key={foto.id}><a href={montarUrlFoto(foto.caminho_arquivo)} target="_blank" rel="noreferrer"><img src={montarUrlFoto(foto.caminho_arquivo)} alt="Vistoria" /></a></div>)}</div>}</div>}
 
                             </>}
-                            {abaEdicao === "orcamento" && ordemEditando && ["APROVADO", "REPROVADO"].includes(ordemEditando.status_orcamento) && ["EM_ANDAMENTO", "PENDENTE", "ABERTA"].includes(ordemEditando.status) && <div className="col-12"><div className="alert alert-warning mb-0"><strong><i className="bi bi-exclamation-triangle me-2" />Orçamento anterior {ordemEditando.status_orcamento === "APROVADO" ? "aprovado" : "recusado"}.</strong> Você pode acrescentar peças ou serviços nesta OS. Ao salvar qualquer mudança de item, quantidade ou preço, será criada uma nova versão do <strong>orçamento total</strong>, que precisará ser aprovada novamente. A autorização anterior permanece registrada no histórico.</div></div>}
+                            {abaEdicao === "orcamento" && ordemEditando && ["APROVADO", "REPROVADO"].includes(ordemEditando.status_orcamento) && ["EM_ANDAMENTO", "PENDENTE", "ABERTA"].includes(ordemEditando.status) && <div className="col-12"><div className="os-budget-revision-notice" role="note"><i className="bi bi-info-circle" aria-hidden="true" /><div><strong>Orçamento anterior {ordemEditando.status_orcamento === "APROVADO" ? "aprovado" : "recusado"}</strong><p>Você pode acrescentar peças e serviços ou ajustar quantidades e valores. Se alterar os itens e salvar, <b>o orçamento completo precisará de uma nova aprovação</b>. A resposta anterior continuará no histórico.</p></div></div></div>}
                             {abaEdicao === "orcamento" && ordemEditando?.status === "CONCLUIDA" && <div className="col-12"><div className="alert alert-secondary">O orçamento desta OS já foi concluído e permanece disponível apenas para consulta. Para corrigir datas ou a conclusão, utilize a etapa Conclusão.</div></div>}
                             {abaEdicao === "orcamento" && ordemEditando?.status !== "CONCLUIDA" && <EditorOrcamento
                                 pecas={pecas} servicos={servicos} itensPeca={itensPeca} itensServico={itensServico}
