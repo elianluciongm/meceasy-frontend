@@ -993,7 +993,7 @@ function OrdensServico() {
                                 </div> : <div className="form-text">Horário da oficina (Brasília). Pode ser anterior, mas não futuro.</div>}
                             </div>
             <div className="col-md-6">
-                <label className="form-label" htmlFor="os-km-entrada">🚗 Quilometragem na entrada (km)</label>
+                <label className="form-label" htmlFor="os-km-entrada">Quilometragem na entrada (km)</label>
                 <input id="os-km-entrada" name="km_entrada" type="number" min="0" max="9999999" step="1" inputMode="numeric" className="form-control" placeholder="Ex.: 85420" value={form.km_entrada} onChange={handleChange} />
                 <div className="form-text">Registrada nesta OS. {veiculos.find(v => Number(v.id) === Number(form.veiculo_id))?.ultima_km_entrada != null ? `Última OS registrada: ${Number(veiculos.find(v => Number(v.id) === Number(form.veiculo_id)).ultima_km_entrada).toLocaleString("pt-BR")} km.` : "Nenhuma quilometragem anterior cadastrada."}</div>
             </div>

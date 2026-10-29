@@ -432,7 +432,7 @@ function Veiculos() {
                       <td>{veiculo.id}</td>
                       <td>{cliente?.nome || "-"}</td>
                       <td>{veiculo.placa}</td>
-                      <td>{veiculo.marca || '—'} {veiculo.modelo}{veiculo.ultima_km_entrada != null && <div className="small text-muted">🚗 Última OS: {Number(veiculo.ultima_km_entrada).toLocaleString("pt-BR")} km</div>}</td>
+                      <td>{veiculo.marca || '—'} {veiculo.modelo}{veiculo.ultima_km_entrada != null && <div className="small text-muted">Última OS: {Number(veiculo.ultima_km_entrada).toLocaleString("pt-BR")} km</div>}</td>
                       <td>{combustivelLabel(veiculo.combustivel)}</td>
                       <td>{veiculo.observacoes || "-"}</td>
                       <td className="text-end">
@@ -471,7 +471,7 @@ function Veiculos() {
                 <div className="col-md-6"><strong>Marca</strong><div>{veiculoVisualizando.marca || 'Não informada'}</div></div>
                 <div className="col-md-6"><strong>Modelo</strong><div>{veiculoVisualizando.modelo}</div></div>
                 <div className="col-md-6"><strong>Combustível</strong><div>{combustivelLabel(veiculoVisualizando.combustivel)}</div></div>
-                <div className="col-md-6"><strong>🚗 Última quilometragem registrada</strong><div>{veiculoVisualizando.ultima_km_entrada == null ? "Não informada" : `${Number(veiculoVisualizando.ultima_km_entrada).toLocaleString("pt-BR")} km (OS #${veiculoVisualizando.ultima_km_os_id})`}</div></div>
+                <div className="col-md-6"><strong>Última quilometragem registrada</strong><div>{veiculoVisualizando.ultima_km_entrada == null ? "Não informada" : `${Number(veiculoVisualizando.ultima_km_entrada).toLocaleString("pt-BR")} km (OS #${veiculoVisualizando.ultima_km_os_id})`}</div></div>
                 <div className="col-md-6"><strong>Observações</strong><div>{veiculoVisualizando.observacoes || "-"}</div></div>
               </div>
 
@@ -584,7 +584,7 @@ function Veiculos() {
 
                 <div className="col-12">
                   <CamposVeiculo valor={form} prefixo="veiculo-pagina" onChange={v => setForm(atual => ({ ...atual, ...v }))}/>
-                  {veiculoEditando && <div className="col-12"><label className="form-label">🚗 Última quilometragem registrada (somente leitura)</label><input className="form-control" value={veiculoEditando.ultima_km_entrada == null ? "Não informada" : `${Number(veiculoEditando.ultima_km_entrada).toLocaleString("pt-BR")} km — OS #${veiculoEditando.ultima_km_os_id}`} readOnly disabled /><div className="form-text">A quilometragem vem da última OS que possui essa informação. Para registrar uma nova, use a entrada da Ordem de Serviço.</div></div>}
+                  {veiculoEditando && <div className="col-12"><label className="form-label">Última quilometragem registrada (somente leitura)</label><input className="form-control" value={veiculoEditando.ultima_km_entrada == null ? "Não informada" : `${Number(veiculoEditando.ultima_km_entrada).toLocaleString("pt-BR")} km — OS #${veiculoEditando.ultima_km_os_id}`} readOnly disabled /><div className="form-text">A quilometragem vem da última OS que possui essa informação. Para registrar uma nova, use a entrada da Ordem de Serviço.</div></div>}
                 </div>
               </div>
 
