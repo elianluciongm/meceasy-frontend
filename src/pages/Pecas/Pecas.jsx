@@ -1,4 +1,5 @@
 import MenuAcoesTabela from "../../components/MenuAcoesTabela";
+import { lerQuantidade, mostrarQuantidade } from "../../services/quantidades";
 import { useEffect, useState } from "react";
 import api from "../../services/api";
 import { formatarHorarioLog } from "../../services/horarioLog";
@@ -80,8 +81,8 @@ function Pecas() {
                 await api.put(`/pecas/${pecaEditando.id}`, { nome: form.nome.trim() });
                 setSucesso("Peça atualizada com sucesso.");
             } else {
-                const qtd = Number(form.quantidade || 0);
-                if (!Number.isInteger(qtd) || qtd < 0) return setErro("Quantidade inicial deve ser um inteiro maior ou igual a zero.");
+                const qtd = lerQuantidade(form.quantidade || "0", true);
+                if (!Number.isFinite(qtd)) return setErro("Informe uma quantidade válida, com até 3 casas decimais.");
                 await api.post("/pecas", { nome: form.nome.trim(), quantidade: qtd });
                 setSucesso("Peça cadastrada com sucesso.");
             }
@@ -133,8 +134,8 @@ function Pecas() {
         try {
             setSalvando(true);
             setErro("");
-            const qtd = Number(movimento.quantidade);
-            if (!Number.isInteger(qtd) || qtd <= 0) return setErro("Informe uma quantidade inteira maior que zero.");
+            const qtd = lerQuantidade(movimento.quantidade);
+            if (!Number.isFinite(qtd)) return setErro("Informe uma quantidade maior que zero, com até 3 casas decimais.");
 
             await api.post(`/pecas/${pecaMovimento.id}/movimentacoes`, {
                 tipo: movimento.tipo,
@@ -213,7 +214,7 @@ function Pecas() {
                             <tbody>
                                 {filtradas.map((peca) => (
                                     <tr key={peca.id}>
-                                        <td>{peca.id}</td><td>{peca.nome}</td><td>{peca.quantidade}</td><td>{badgeEstoque(peca.quantidade)}</td>
+                                        <td>{peca.id}</td><td>{peca.nome}</td><td>{mostrarQuantidade(peca.quantidade)}</td><td>{badgeEstoque(peca.quantidade)}</td>
                                         <td className="text-end">
                                             <div className="d-inline-flex align-items-center gap-2">
                                                 {podeMovimentar && <button className="btn btn-sm btn-success" onClick={() => abrirMovimentacao(peca)}><i className="bi bi-arrow-left-right me-1" />Movimentar</button>}
@@ -233,15 +234,15 @@ function Pecas() {
             </div>
 
             {modalAberto && (
-                <div className="modal-overlay"><div className="modal-box"><div className="modal-header-custom"><div><h5>{pecaEditando ? "Editar peça" : "Nova peça"}</h5><p>{pecaEditando ? "A quantidade é alterada somente por movimentações de estoque." : "Cadastre a peça e seu estoque inicial."}</p></div><button className="modal-close" onClick={fecharCadastro}><i className="bi bi-x-lg"></i></button></div>{erro && <div className="alert alert-danger">{erro}</div>}<form onSubmit={salvarPeca}><div className="row g-3 modal-form-area"><div className="col-md-8"><label className="form-label">Nome</label><input className="form-control" value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })} /></div><div className="col-md-4"><label className="form-label">{pecaEditando ? "Estoque atual" : "Quantidade inicial"}</label><input type="number" min="0" step="1" className="form-control" value={form.quantidade} disabled={!!pecaEditando} onChange={(e) => setForm({ ...form, quantidade: e.target.value })} /></div></div><div className="modal-actions"><button type="button" className="btn btn-outline-secondary" onClick={fecharCadastro}>Cancelar</button><button className="btn btn-primary" disabled={salvando}>{salvando ? "Salvando..." : "Salvar"}</button></div></form></div></div>
+                <div className="modal-overlay"><div className="modal-box"><div className="modal-header-custom"><div><h5>{pecaEditando ? "Editar peça" : "Nova peça"}</h5><p>{pecaEditando ? "A quantidade é alterada somente por movimentações de estoque." : "Cadastre a peça e seu estoque inicial."}</p></div><button className="modal-close" onClick={fecharCadastro}><i className="bi bi-x-lg"></i></button></div>{erro && <div className="alert alert-danger">{erro}</div>}<form onSubmit={salvarPeca}><div className="row g-3 modal-form-area"><div className="col-md-8"><label className="form-label">Nome</label><input className="form-control" value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })} /></div><div className="col-md-4"><label className="form-label">{pecaEditando ? "Estoque atual" : "Quantidade inicial"}</label><input type="text" inputMode="decimal" className="form-control" placeholder="Ex.: 10,5" value={form.quantidade} disabled={!!pecaEditando} onChange={(e) => setForm({ ...form, quantidade: e.target.value })} /></div></div><div className="modal-actions"><button type="button" className="btn btn-outline-secondary" onClick={fecharCadastro}>Cancelar</button><button className="btn btn-primary" disabled={salvando}>{salvando ? "Salvando..." : "Salvar"}</button></div></form></div></div>
             )}
 
             {modalMovimento && (
-                <div className="modal-overlay"><div className="modal-box"><div className="modal-header-custom"><div><h5>Movimentar estoque</h5><p>{pecaMovimento?.nome} — estoque atual: {pecaMovimento?.quantidade}</p></div><button className="modal-close" onClick={() => { setModalMovimento(false); setErro(""); }}><i className="bi bi-x-lg"></i></button></div>{erro && <div className="alert alert-danger">{erro}</div>}<form onSubmit={salvarMovimentacao}><div className="row g-3 modal-form-area"><div className="col-md-6"><label className="form-label">Tipo</label><select className="form-select" value={movimento.tipo} onChange={(e) => setMovimento({ ...movimento, tipo: e.target.value })}><option value="ENTRADA">Entrada</option><option value="SAIDA">Saída</option></select></div><div className="col-md-6"><label className="form-label">Quantidade</label><input type="number" min="1" step="1" className="form-control" value={movimento.quantidade} onChange={(e) => setMovimento({ ...movimento, quantidade: e.target.value })} /></div></div><div className="modal-actions"><button type="button" className="btn btn-outline-secondary" onClick={() => setModalMovimento(false)}>Cancelar</button><button className="btn btn-primary" disabled={salvando}>Registrar</button></div></form></div></div>
+                <div className="modal-overlay"><div className="modal-box"><div className="modal-header-custom"><div><h5>Movimentar estoque</h5><p>{pecaMovimento?.nome} — estoque atual: {pecaMovimento?.quantidade}</p></div><button className="modal-close" onClick={() => { setModalMovimento(false); setErro(""); }}><i className="bi bi-x-lg"></i></button></div>{erro && <div className="alert alert-danger">{erro}</div>}<form onSubmit={salvarMovimentacao}><div className="row g-3 modal-form-area"><div className="col-md-6"><label className="form-label">Tipo</label><select className="form-select" value={movimento.tipo} onChange={(e) => setMovimento({ ...movimento, tipo: e.target.value })}><option value="ENTRADA">Entrada</option><option value="SAIDA">Saída</option></select></div><div className="col-md-6"><label className="form-label">Quantidade</label><input type="text" inputMode="decimal" className="form-control" placeholder="Ex.: 0,5" value={movimento.quantidade} onChange={(e) => setMovimento({ ...movimento, quantidade: e.target.value })} /></div></div><div className="modal-actions"><button type="button" className="btn btn-outline-secondary" onClick={() => setModalMovimento(false)}>Cancelar</button><button className="btn btn-primary" disabled={salvando}>Registrar</button></div></form></div></div>
             )}
 
             {modalHistorico && (
-                <div className="modal-overlay"><div className="modal-box modal-box-lg"><div className="modal-header-custom"><div><h5>Movimentações — {pecaHistorico?.nome}</h5><p>Entradas e saídas registradas no estoque.</p></div><button className="modal-close" onClick={() => setModalHistorico(false)}><i className="bi bi-x-lg"></i></button></div><div className="modal-form-area">{carregandoHistorico ? <p>Carregando...</p> : historico.length === 0 ? <p className="text-muted">Nenhuma movimentação registrada.</p> : <div className="table-responsive"><table className="table table-sm align-middle"><thead><tr><th>Data</th><th>Tipo</th><th>Qtd.</th><th>OS</th><th>Usuário</th></tr></thead><tbody>{historico.map((m) => <tr key={m.id}><td>{formatarHorarioLog(m.data_local || m.data)}</td><td><span className={`badge ${m.tipo === "ENTRADA" ? "bg-success" : "bg-danger"}`}>{m.tipo}</span></td><td>{m.quantidade}</td><td>{m.ordem_servico_id ? `#${m.ordem_servico_id}` : "-"}</td><td>{m.usuario?.nome || "-"}</td></tr>)}</tbody></table></div>}</div><div className="modal-actions"><button className="btn btn-outline-secondary" onClick={() => setModalHistorico(false)}>Fechar</button></div></div></div>
+                <div className="modal-overlay"><div className="modal-box modal-box-lg"><div className="modal-header-custom"><div><h5>Movimentações — {pecaHistorico?.nome}</h5><p>Entradas e saídas registradas no estoque.</p></div><button className="modal-close" onClick={() => setModalHistorico(false)}><i className="bi bi-x-lg"></i></button></div><div className="modal-form-area">{carregandoHistorico ? <p>Carregando...</p> : historico.length === 0 ? <p className="text-muted">Nenhuma movimentação registrada.</p> : <div className="table-responsive"><table className="table table-sm align-middle"><thead><tr><th>Data</th><th>Tipo</th><th>Qtd.</th><th>OS</th><th>Usuário</th></tr></thead><tbody>{historico.map((m) => <tr key={m.id}><td>{formatarHorarioLog(m.data_local || m.data)}</td><td><span className={`badge ${m.tipo === "ENTRADA" ? "bg-success" : "bg-danger"}`}>{m.tipo}</span></td><td>{mostrarQuantidade(m.quantidade)}</td><td>{m.ordem_servico_id ? `#${m.ordem_servico_id}` : "-"}</td><td>{m.usuario?.nome || "-"}</td></tr>)}</tbody></table></div>}</div><div className="modal-actions"><button className="btn btn-outline-secondary" onClick={() => setModalHistorico(false)}>Fechar</button></div></div></div>
             )}
         </div>
     );

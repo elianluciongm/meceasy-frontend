@@ -8,6 +8,7 @@ import { confirmarExclusao, avisarErroOperacao } from "../../services/confirmaca
 import DetalhesOrdemServico from "./DetalhesOrdemServico";
 import EditorOrcamento from "./EditorOrcamento";
 import PreviewFotosPendentes from "./PreviewFotosPendentes";
+import { lerQuantidade } from "../../services/quantidades";
 import NotificacoesOrcamento from "../../components/NotificacoesOrcamento";
 import { formatarCampoDataHora, itensOrcamentoAlterados } from "./datasOs";
 import { formatarDataHoraOficina, formatarDataCurtaOficina } from "../../services/horarioOficina";
@@ -17,6 +18,7 @@ const FORM_INICIAL = {
     cliente_id: "",
     veiculo_id: "",
     solicitado: "",
+    km_entrada: "",
     data_criacao: "",
     data_conclusao: "",
     nova_observacao: "",
@@ -196,6 +198,7 @@ function OrdensServico() {
             cliente_id: String(ordem.cliente_id || ""),
             veiculo_id: String(ordem.veiculo_id || ""),
             solicitado: ordem.solicitado || "",
+            km_entrada: ordem.km_entrada ?? "",
             data_criacao: formatarCampoDataHora(ordem.data_criacao || ordem.created_at),
             data_conclusao: formatarCampoDataHora(ordem.data_conclusao),
             nova_observacao: "",
@@ -347,9 +350,9 @@ function OrdensServico() {
     }
 
     function adicionarPeca() {
-        const quantidade = Number(itemPecaForm.quantidade);
+        const quantidade = lerQuantidade(itemPecaForm.quantidade);
         const valor = Number(itemPecaForm.valor_unitario);
-        if (!Number.isInteger(quantidade) || quantidade <= 0) return setErro("Informe uma quantidade inteira maior que zero.");
+        if (!Number.isFinite(quantidade)) return setErro("Informe uma quantidade maior que zero, com até 3 casas decimais (ex.: 3,5).");
         if (!Number.isFinite(valor) || valor < 0) return setErro("Informe um valor unitário válido.");
 
         if (itemPecaForm.tipo === "MANUAL") {
@@ -362,6 +365,7 @@ function OrdensServico() {
             const peca = pecas.find((p) => Number(p.id) === pecaId);
             if (!peca) return setErro("Selecione uma peça do estoque.");
             if (itensPeca.some((i) => !i.manual && Number(i.peca_id) === pecaId)) return setErro("Esta peça já foi adicionada à OS.");
+            if (quantidade > Number(peca.quantidade)) return setErro(`Estoque insuficiente. Disponível: ${peca.quantidade}.`);
             setItensPeca((atual) => [...atual, { manual: false, peca_id: pecaId, descricao_manual: "", quantidade, valor_unitario: valor, peca }]);
         }
         setItemPecaForm(PECA_INICIAL);
@@ -636,6 +640,7 @@ function OrdensServico() {
         const enviarOrcamento = e.nativeEvent?.submitter?.value === "enviar_orcamento";
         setErro(""); setSucesso("");
         if (!form.cliente_id || !form.veiculo_id || !form.solicitado.trim() || !form.data_criacao) return setErro("Preencha cliente, veículo, data e hora de início e solicitação na etapa Entrada.");
+        if (form.km_entrada !== "" && (!/^\d{1,7}$/.test(String(form.km_entrada)) || Number(form.km_entrada) > 9999999)) return setErro("Informe a quilometragem de entrada em km, sem casas decimais.");
         if (form.status === "CANCELADA" && !form.motivo_cancelamento.trim()) return setErro("Informe o motivo do cancelamento.");
         if (enviarOrcamento && (itensPeca.length + itensServico.length) === 0) return setErro("Adicione pelo menos uma peça ou serviço antes de enviar o orçamento.");
         if (enviarOrcamento && !podeEnviarOrcamento) return setErro("Altere os itens do orçamento antes de solicitar nova aprovação.");
@@ -670,6 +675,7 @@ function OrdensServico() {
                 cliente_id: Number(form.cliente_id),
                 veiculo_id: Number(form.veiculo_id),
                 solicitado: form.solicitado.trim(),
+                km_entrada: form.km_entrada === "" ? null : Number(form.km_entrada),
                 ...(!ordemEditando || corrigirInicio ? { data_criacao: form.data_criacao } : {}),
                 ...(ordemEditando && corrigirInicio ? { corrigir_data_criacao: true } : {}),
                 ...(validandoConclusao ? { data_conclusao: form.data_conclusao } : {}),
@@ -678,7 +684,7 @@ function OrdensServico() {
                 conclusao: form.conclusao.trim() || null,
                 status: ordemEditando ? form.status : "PENDENTE",
                 motivo_cancelamento: form.status === "CANCELADA" ? form.motivo_cancelamento.trim() : null,
-                pecas: itensPeca.map((i) => ({ id: i.id, manual: !!i.manual, peca_id: i.peca_id ? Number(i.peca_id) : null, descricao_manual: i.manual ? i.descricao_manual : null, quantidade: Number(i.quantidade), valor_unitario: Number(i.valor_unitario) })),
+                pecas: itensPeca.map((i) => ({ id: i.id, manual: !!i.manual, peca_id: i.peca_id ? Number(i.peca_id) : null, descricao_manual: i.manual ? i.descricao_manual : null, quantidade: lerQuantidade(i.quantidade), valor_unitario: Number(i.valor_unitario) })),
                 servicos: itensServico.map((i) => ({ id: i.id, manual: !!i.manual, servico_id: i.servico_id ? Number(i.servico_id) : null, descricao_manual: i.manual ? i.descricao_manual : null, valor_servico: Number(i.valor_servico) })),
             };
 
@@ -986,6 +992,11 @@ function OrdensServico() {
                                     {!corrigirInicio ? <button type="button" className="btn btn-link btn-sm p-0 ms-2" onClick={() => setCorrigirInicio(true)}>Corrigir horário de início</button> : <button type="button" className="btn btn-link btn-sm p-0 ms-2" onClick={() => { setCorrigirInicio(false); setForm((atual) => ({ ...atual, data_criacao: formatarCampoDataHora(ordemEditando.data_criacao || ordemEditando.created_at) })); }}>Cancelar correção</button>}
                                 </div> : <div className="form-text">Horário da oficina (Brasília). Pode ser anterior, mas não futuro.</div>}
                             </div>
+            <div className="col-md-6">
+                <label className="form-label" htmlFor="os-km-entrada">🚗 Quilometragem na entrada (km)</label>
+                <input id="os-km-entrada" name="km_entrada" type="number" min="0" max="9999999" step="1" inputMode="numeric" className="form-control" placeholder="Ex.: 85420" value={form.km_entrada} onChange={handleChange} />
+                <div className="form-text">Registrada nesta OS. {veiculos.find(v => Number(v.id) === Number(form.veiculo_id))?.ultima_km_entrada != null ? `Última OS registrada: ${Number(veiculos.find(v => Number(v.id) === Number(form.veiculo_id)).ultima_km_entrada).toLocaleString("pt-BR")} km.` : "Nenhuma quilometragem anterior cadastrada."}</div>
+            </div>
             <div className="col-12"><label className="form-label">Solicitação do cliente *</label><textarea name="solicitado" className="form-control" rows="3" value={form.solicitado} onChange={handleChange} placeholder="O que o cliente relatou sobre o veículo?" /></div>
 
                             <div className="col-12"><hr /><div className="os-subsection-title"><div><h6>Vistoria de chegada</h6><p>Etapa opcional: tire fotos assim que o veículo chegar, antes de iniciar o serviço. As imagens ajudam a documentar riscos e avarias que já existiam.</p></div></div></div>

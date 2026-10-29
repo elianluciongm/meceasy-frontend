@@ -104,6 +104,7 @@ function DetalhesOrdemServico({ ordem, cliente, veiculo, fotos, carregandoFotos,
                         <div className="os-details-info-grid">
                             <div><span>Cliente</span><strong>{cliente?.nome || "-"}</strong><small>{cliente?.telefone || "Telefone não informado"}</small></div>
                             <div><span>Veículo</span><strong>{veiculo?.placa || "-"}</strong><small>{veiculo?.modelo || "Modelo não informado"}</small></div>
+                            <div><span>🚗 KM na entrada</span><strong>{ordem.km_entrada == null ? "Não informada" : `${Number(ordem.km_entrada).toLocaleString("pt-BR")} km`}</strong><small>Registrada nesta OS</small></div>
                             <div><span>Início do atendimento (data e hora)</span><strong>{formatarData(ordem.data_criacao || ordem.created_at)}</strong><small>Por {ordem.usuario?.nome || "Não informado"}</small></div>
                             <div><span>Orçamento respondido em</span><strong>{formatarData(ordem.data_resposta_orcamento)}</strong><small>{aprovacaoManual ? "Registrado pela oficina" : ordem.status_orcamento === "APROVADO" ? "Aprovado pelo cliente no portal" : ""}</small></div>
                             <div><span>Conclusão do serviço</span><strong>{formatarData(ordem.data_conclusao)}</strong></div>
