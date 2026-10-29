@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { io } from "socket.io-client";
 import { useNavigate } from "react-router-dom";
-import clienteApi from "../../services/clienteApi";
+import clienteApi, { garantirSessaoCliente } from "../../services/clienteApi";
 import {
     ativarNotificacoes, desativarNotificacoes, obterEstadoNotificacoes,
     sincronizarNotificacoesJaPermitidas, suporteNotificacoes,
@@ -104,14 +104,20 @@ function ClienteArea() {
                 catch (error) { console.warn("Notificações:", error.message); }
             }
         });
-        const socket = io("https://api.meceasy.com.br", {
-            auth: { token }, transports: ["websocket", "polling"],
-        });
-        socket.on("ordem:atualizada", () => carregarAreaCliente());
-        socket.on("ordem:criada", () => carregarAreaCliente());
-        socket.on("ordem:removida", () => carregarAreaCliente());
-        socket.on("connect_error", (error) => console.warn("Canal do cliente:", error.message));
-        return () => socket.disconnect();
+        let cancelado = false;
+        let socket = null;
+        // O WebSocket usa o mesmo token persistente da API, inclusive após migrar um JWT antigo.
+        garantirSessaoCliente().then((tokenAtual) => {
+            if (cancelado || !tokenAtual) return;
+            socket = io("https://api.meceasy.com.br", {
+                auth: { token: tokenAtual }, transports: ["websocket", "polling"],
+            });
+            socket.on("ordem:atualizada", () => carregarAreaCliente());
+            socket.on("ordem:criada", () => carregarAreaCliente());
+            socket.on("ordem:removida", () => carregarAreaCliente());
+            socket.on("connect_error", (error) => console.warn("Canal do cliente:", error.message));
+        }).catch(() => { /* carregarAreaCliente apresenta erros de autenticação ou conexão */ });
+        return () => { cancelado = true; socket?.disconnect(); };
     }, []);
 
     const pendentes = useMemo(() => ordens.filter(precisaAprovar), [ordens]);
@@ -146,12 +152,22 @@ function ClienteArea() {
     }
 
     async function sair() {
-        try { await desativarNotificacoes(); }
-        catch (error) { console.warn("Notificações:", error.message); }
+        const tokenParaRevogar = localStorage.getItem("clienteToken");
+        try {
+            await desativarNotificacoes();
+        } catch (error) { console.warn("Notificações:", error.message); }
+        try {
+            // Revoga no servidor a sessão deste aparelho; não basta remover localStorage.
+            if (tokenParaRevogar) await clienteApi.delete("/portal-cliente/sessao", {
+                timeout: 10000, tokenParaRevogar,
+            });
+        } catch (error) { console.warn("Não foi possível revogar a sessão no servidor:", error.message); }
         finally {
-            localStorage.removeItem("clienteToken");
-            localStorage.removeItem("clienteDados");
-            navigate("/cliente/login", { replace: true });
+            if (localStorage.getItem("clienteToken") === tokenParaRevogar) {
+                localStorage.removeItem("clienteToken");
+                localStorage.removeItem("clienteDados");
+                navigate("/cliente/login", { replace: true });
+            }
         }
     }
 

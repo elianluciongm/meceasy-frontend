@@ -299,7 +299,7 @@ function ClienteLogin() {
                         <i className="bi bi-shield-lock-fill"></i>
                         <div>
                             <strong>Acesso protegido por código</strong>
-                            <span>Após confirmar seu código, este dispositivo permanece conectado por até 7 dias. Em aparelhos compartilhados, use Sair ao terminar.</span>
+                            <span>Após confirmar seu código, este dispositivo permanece conectado até você clicar em Sair. Em aparelhos compartilhados, encerre a sessão ao terminar.</span>
                         </div>
                     </div>
                 </div>

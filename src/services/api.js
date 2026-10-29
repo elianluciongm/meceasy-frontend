@@ -1,5 +1,5 @@
 import axios from "axios";
-import { limparSessao, tokenExpirado, tratarFalhaAutenticacao } from "./authSession";
+import { limparSessao, tokenExpirado, tratarFalhaAutenticacao, adminInativo } from "./authSession";
 
 const api = axios.create({
     baseURL: "https://api.meceasy.com.br",
@@ -15,7 +15,7 @@ api.interceptors.request.use((config) => {
 
     const token = localStorage.getItem("token");
     if (token) {
-        if (tokenExpirado(token)) {
+        if (tokenExpirado(token) || adminInativo(token)) {
             limparSessao(token);
             return Promise.reject(new axios.CanceledError("Sessão expirada. Faça login novamente."));
         }

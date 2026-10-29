@@ -93,3 +93,36 @@ test("401 atrasado de um token antigo não desconecta a sessão nova", () => {
     assert.equal(limparSessao(tokenAntigo), false);
     assert.equal(localStorage.getItem("token"), tokenNovo);
 });
+
+test("8 horas sem ação humana invalidam sessão administrativa, mesmo com JWT válido", async () => {
+    const { CHAVE_ULTIMA_ATIVIDADE, LIMITE_INATIVIDADE_MS, adminInativo } =
+        await import("../src/services/authSession.js");
+    const token = criarToken(Math.floor(Date.now() / 1000) + 10 * 3600);
+    salvarSessao(token, usuario);
+    const ultima = Date.now() - LIMITE_INATIVIDADE_MS - 1000;
+    localStorage.setItem(CHAVE_ULTIMA_ATIVIDADE, String(ultima));
+    assert.equal(adminInativo(token), true);
+    assert.deepEqual(lerSessaoSalva(), { token: null, usuario: null });
+});
+
+test("atividade recente mantém painel e pode permitir renovar token após 4h", async () => {
+    const { deveRenovarToken, registrarAtividadeAdmin, CHAVE_ULTIMA_ATIVIDADE } =
+        await import("../src/services/authSession.js");
+    const agora = Date.now();
+    const token = criarToken(Math.floor((agora + 3 * 3600 * 1000) / 1000));
+    salvarSessao(token, usuario);
+    localStorage.setItem(CHAVE_ULTIMA_ATIVIDADE, String(agora - 20 * 60_000));
+    assert.equal(deveRenovarToken(token, agora), false);
+    assert.equal(registrarAtividadeAdmin(agora), true);
+    assert.equal(deveRenovarToken(token, agora), true);
+    assert.deepEqual(lerSessaoSalva(), { token, usuario });
+});
+
+test("resposta de renovação velha não substitui login mais recente", async () => {
+    const tokenAntigo = criarToken(expFuturo());
+    const tokenNovo = criarToken(expFuturo() + 7200);
+    salvarSessao(tokenAntigo, usuario);
+    salvarSessao(tokenNovo, usuario);
+    assert.equal(salvarSessao(tokenAntigo, usuario, tokenAntigo), false);
+    assert.equal(localStorage.getItem("token"), tokenNovo);
+});
