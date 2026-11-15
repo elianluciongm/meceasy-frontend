@@ -5,6 +5,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#111d29">
+  <!-- Permite que o YouTube identifique o domínio que incorpora o player. -->
+  <meta name="referrer" content="strict-origin-when-cross-origin">
 
   <title>Treinamento Mec Easy</title>
 
@@ -98,6 +100,7 @@
         <div class="modal-body">
           <div class="ratio ratio-16x9 video-frame-wrapper" id="videoFrameWrapper">
             <iframe id="youtubeFrame" src="" title="Vídeo do treinamento"
+              referrerpolicy="strict-origin-when-cross-origin"
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
               allowfullscreen></iframe>
           </div>
